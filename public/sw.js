@@ -1,4 +1,4 @@
-const CACHE = "perkpilot-v9";
+const CACHE = "perkpilot-v11";
 const SHELL = [
   "/",
   "/index.html",

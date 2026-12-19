@@ -12,3 +12,8 @@ export const runtimeDataDir =
 export function ensureParentDir(filePath) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
 }
+
+export function ensureRuntimeData() {
+  if (runtimeDataDir === bundledDataDir) return;
+  fs.mkdirSync(runtimeDataDir, { recursive: true });
+}

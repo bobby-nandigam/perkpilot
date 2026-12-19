@@ -9,7 +9,13 @@ const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const DEMO_OTP = "123456";
 
 function signingKey() {
-  return process.env.TOOL_SECRET || process.env.SESSION_SECRET || fallbackKey;
+  const configured = process.env.TOOL_SECRET || process.env.SESSION_SECRET;
+  if (configured) return configured;
+  if (isVercel) {
+    const seed = process.env.VERCEL_PROJECT_ID || process.env.VERCEL_URL || "perkpilot";
+    return crypto.createHash("sha256").update(`perkpilot-demo:${seed}`).digest("hex");
+  }
+  return fallbackKey;
 }
 
 function signPayload(payload) {

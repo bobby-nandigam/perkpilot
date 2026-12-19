@@ -14,7 +14,7 @@ import {
   verifyOtp,
   verifySessionToken,
 } from "./auth.js";
-import { bundledDataDir, isVercel } from "./paths.js";
+import { bundledDataDir, ensureRuntimeData, isVercel } from "./paths.js";
 import { listBanks, liveStatus, publicProduct, searchProducts, getProduct } from "./catalogue.js";
 import { getMedia } from "./media.js";
 import { refreshLiveCatalog, startLiveSync } from "./sync.js";
@@ -83,6 +83,7 @@ function currentAgentId() {
   return state.agent_id || process.env.BOLNA_AGENT_ID || "";
 }
 
+ensureRuntimeData();
 loadRuntime();
 
 app.use(cors({ origin: true, credentials: true }));
