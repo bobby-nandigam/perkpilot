@@ -2,9 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const catalogPath = path.join(root, "data/catalog.json");
-const livePath = path.join(root, "data/live.json");
+import { bundledDataDir, runtimeDataDir } from "./paths.js";
+
+const catalogPath = path.join(bundledDataDir, "catalog.json");
+const livePath = path.join(runtimeDataDir, "live.json");
+const bundledLivePath = path.join(bundledDataDir, "live.json");
+const intelPath = path.join(bundledDataDir, "intel.json");
 
 function readJson(file, fallback) {
   if (!fs.existsSync(file)) return fallback;
@@ -36,9 +39,21 @@ function applyLive(base, live) {
   };
 }
 
+function mergeIntel(base) {
+  const intel = readJson(intelPath, null);
+  if (!intel) return base;
+  const known = new Set((base.offers || []).map((offer) => offer.offer_id));
+  return {
+    ...base,
+    offers: [...(base.offers || []), ...(intel.offers || []).filter((offer) => !known.has(offer.offer_id))],
+    intel,
+  };
+}
+
 function loadCatalog() {
   const base = readJson(catalogPath, { banks: [], cards: {}, merchants: [], offers: [], users: {} });
-  return applyLive(base, readJson(livePath, null));
+  const live = readJson(livePath, null) || readJson(bundledLivePath, null);
+  return mergeIntel(applyLive(base, live));
 }
 
 export let catalog = loadCatalog();
@@ -71,6 +86,32 @@ export function getProduct(cardId) {
   return catalog.cards[cardId] || null;
 }
 
+function loungeFromBenefits(card) {
+  const text = (card.benefits || []).join(" ");
+  if (/unlimited lounge/i.test(text)) return { included: true, visits: "unlimited", note: "Unlimited lounge access on this variant." };
+  if (/lounge/i.test(text)) return { included: true, visits: "complimentary", note: "Complimentary lounge access listed on this card." };
+  return { included: false, visits: "none", note: "No lounge privilege on this catalogue entry." };
+}
+
+function redemptionFromCard(card) {
+  if (card.reward_rule) {
+    return {
+      kind: "points",
+      point_value_inr: card.reward_rule.point_value_inr,
+      points_per_150: card.reward_rule.points_per_150,
+      note: `1 point ≈ ₹${card.reward_rule.point_value_inr} when redeemed.`,
+    };
+  }
+  if (card.cashback) {
+    return {
+      kind: "cashback",
+      default_percent: card.cashback.default_percent ?? card.cashback.other_percent ?? 0,
+      note: "Cashback is credited as statement value or wallet balance.",
+    };
+  }
+  return { kind: "none", note: "No published redemption rule for this variant." };
+}
+
 export function publicProduct(card) {
   if (!card) return null;
   const bank = getBank(card.bank_id);
@@ -81,8 +122,28 @@ export function publicProduct(card) {
     name: card.name,
     network: card.network,
     type: card.type,
+    variant: card.variant || card.name,
     annual_fee_inr: card.annual_fee_inr,
+    fees: {
+      annual_fee_inr: card.annual_fee_inr || 0,
+      joining_fee_inr: card.joining_fee_inr ?? card.annual_fee_inr ?? 0,
+      forex_markup_percent: card.forex_markup_percent ?? (card.type === "credit" ? 3.5 : 3.5),
+    },
     benefits: card.benefits,
+    reward_rule: card.reward_rule || null,
+    cashback: card.cashback || null,
+    reward_program: card.reward_rule
+      ? { name: `${card.bank} rewards`, earn: `${card.reward_rule.points_per_150} points per ₹150` }
+      : card.cashback
+        ? { name: `${card.bank} cashback`, earn: `${card.cashback.default_percent ?? card.cashback.other_percent ?? 0}% base cashback` }
+        : { name: "None listed", earn: "No reward programme on this catalogue entry" },
+    lounge: card.lounge || loungeFromBenefits(card),
+    redemption: card.redemption || redemptionFromCard(card),
+    eligibility: card.eligibility || {
+      min_income_inr: card.type === "credit" ? 600000 : 0,
+      resident_india: true,
+      note: "Catalogue eligibility is indicative. The issuing bank makes the final decision.",
+    },
     status: card.status || "open",
     theme: bank?.theme || ["#1c2430", "#4a5568"],
     logo: card.logo || bank?.logo || `/media/bank/${card.bank_id}`,

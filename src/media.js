@@ -2,9 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { catalog } from "./catalogue.js";
+import { runtimeDataDir } from "./paths.js";
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const mediaDir = path.join(root, "data/media");
+const mediaDir = path.join(runtimeDataDir, "media");
 const inflight = new Map();
 
 const NETWORKS = {

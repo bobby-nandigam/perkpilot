@@ -4,16 +4,39 @@ import cors from "cors";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { clearCookie, parseCookies, sessionCookie, startOtp, verifyOtp } from "./auth.js";
+import {
+  clearCookie,
+  clearOtpCookie,
+  otpCookie,
+  parseCookies,
+  sessionCookie,
+  startOtp,
+  verifyOtp,
+  verifySessionToken,
+} from "./auth.js";
+import { bundledDataDir, isVercel } from "./paths.js";
 import { listBanks, liveStatus, publicProduct, searchProducts, getProduct } from "./catalogue.js";
 import { getMedia } from "./media.js";
 import { refreshLiveCatalog, startLiveSync } from "./sync.js";
 import {
+  calculateBestPayment,
   compareCards,
   getCardBenefits,
+  getCardDetails,
   getUserWallet,
   searchOffers,
 } from "./engine.js";
+import { checkOfferEligibility } from "./eligibility.js";
+import { handleMcpRpc } from "./mcp.js";
+import {
+  compareFriendCards,
+  planConversation,
+  requestApproval,
+  runDiscovery,
+  searchCabs,
+  searchTravel,
+} from "./orchestrator.js";
+import { calculateRewardValue, getRewardBalance } from "./rewards.js";
 import { conversationContext, persistWebhook, rememberSession } from "./calls.js";
 import { activityView, alertsView, homeDashboard, insightsView, listOffers } from "./dashboard.js";
 import { identifyCard } from "./identify.js";
@@ -24,6 +47,8 @@ import {
   addBooking,
   addCard,
   clearSession,
+  findUserByPhone,
+  getUser,
   getWalletView,
   readSession,
   removeCard,
@@ -31,6 +56,7 @@ import {
   toggleSavedOffer,
   updateCard,
   updateProfile,
+  upsertUserFromPhone,
   verifyCard,
 } from "./wallet.js";
 
@@ -38,7 +64,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const port = Number(process.env.PORT || 8787);
 const toolSecret = process.env.TOOL_SECRET || "";
-const runtimePath = path.join(__dirname, "../data/runtime.json");
+const runtimePath = path.join(bundledDataDir, "runtime.json");
 
 function loadRuntime() {
   if (!fs.existsSync(runtimePath)) return;
@@ -78,7 +104,12 @@ function requireToolSecret(req, res, next) {
 
 function sessionUser(req) {
   const cookies = parseCookies(req.get("cookie"));
-  return readSession(cookies.pp_session);
+  const token = cookies.pp_session;
+  const stored = readSession(token);
+  if (stored) return stored;
+  const signed = verifySessionToken(token);
+  if (!signed) return null;
+  return getUser(signed.user_id) || (signed.phone ? findUserByPhone(signed.phone) || upsertUserFromPhone(signed.phone) : null);
 }
 
 function requireUser(req, res, next) {
@@ -112,7 +143,7 @@ app.get("/health", (_req, res) => {
   loadRuntime();
   res.json({
     ok: true,
-    phase: 2,
+    phase: 3,
     agent_id: currentAgentId() || null,
     public_base_url: state.public_base_url || process.env.PUBLIC_BASE_URL || null,
     inbound_number: state.inbound_number || null,
@@ -138,7 +169,9 @@ app.get("/api/events", (req, res) => {
 
 app.post("/api/auth/start", (req, res) => {
   try {
-    res.json(startOtp(req.body?.phone));
+    const result = startOtp(req.body?.phone);
+    res.setHeader("Set-Cookie", otpCookie(result.phone, result.demo_otp));
+    res.json(result);
   } catch (error) {
     sendError(res, error);
   }
@@ -146,9 +179,10 @@ app.post("/api/auth/start", (req, res) => {
 
 app.post("/api/auth/verify", (req, res) => {
   try {
-    const { user, token } = verifyOtp(req.body?.phone, req.body?.otp);
+    const cookies = parseCookies(req.get("cookie"));
+    const { user, token } = verifyOtp(req.body?.phone, req.body?.otp, cookies.pp_otp);
     saveSession(token, user.user_id);
-    res.setHeader("Set-Cookie", sessionCookie(token));
+    res.setHeader("Set-Cookie", [clearOtpCookie(), sessionCookie(token)]);
     res.json({ user: getWalletView(user.user_id) });
   } catch (error) {
     sendError(res, error);
@@ -295,10 +329,78 @@ app.post("/api/offers/:offerId/save", requireUser, (req, res) => {
 
 app.post("/api/compare", requireUser, (req, res) => {
   try {
-    res.json(compareCards({ ...(req.body || {}), user_id: req.user.user_id }));
+    res.json(calculateBestPayment({ ...(req.body || {}), user_id: req.user.user_id }));
   } catch (error) {
     sendError(res, error);
   }
+});
+
+app.get("/api/cards/:cardId/details", requireUser, (req, res) => {
+  try {
+    res.json(getCardDetails({ card_id: req.params.cardId, user_id: req.user.user_id }));
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+app.post("/api/eligibility", requireUser, (req, res) => {
+  try {
+    res.json(checkOfferEligibility({ ...(req.body || {}), user_id: req.user.user_id }));
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+app.get("/api/rewards", requireUser, (req, res) => {
+  try {
+    res.json(getRewardBalance({ user_id: req.user.user_id, card_id: req.query.card_id }));
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+app.post("/api/rewards/value", requireUser, (req, res) => {
+  try {
+    res.json(calculateRewardValue(req.body || {}));
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+app.post("/api/orchestrate", requireUser, (req, res) => {
+  try {
+    res.json(runDiscovery({ ...(req.body || {}), user_id: req.user.user_id }));
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+app.post("/api/travel", requireUser, (req, res) => {
+  try {
+    res.json(searchTravel({ ...(req.body || {}), user_id: req.user.user_id }));
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+app.post("/api/cabs", requireUser, (req, res) => {
+  try {
+    res.json(searchCabs({ ...(req.body || {}), user_id: req.user.user_id }));
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+app.post("/api/friend-compare", requireUser, (req, res) => {
+  try {
+    res.json(compareFriendCards({ ...(req.body || {}), user_id: req.user.user_id }));
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+app.post("/mcp", requireToolSecret, (req, res) => {
+  res.json(handleMcpRpc(req.body || {}));
 });
 
 app.get("/api/home", requireUser, (req, res) => {
@@ -442,6 +544,39 @@ app.get("/tools/search-offers", requireToolSecret, handleTool("search-offers", s
 app.post("/tools/compare-cards", requireToolSecret, handleTool("compare-cards", compareCards));
 app.get("/tools/compare-cards", requireToolSecret, handleTool("compare-cards", compareCards));
 
+app.post("/tools/card-details", requireToolSecret, handleTool("card-details", getCardDetails));
+app.get("/tools/card-details", requireToolSecret, handleTool("card-details", getCardDetails));
+
+app.post("/tools/offer-eligibility", requireToolSecret, handleTool("offer-eligibility", checkOfferEligibility));
+app.get("/tools/offer-eligibility", requireToolSecret, handleTool("offer-eligibility", checkOfferEligibility));
+
+app.post("/tools/best-payment", requireToolSecret, handleTool("best-payment", calculateBestPayment));
+app.get("/tools/best-payment", requireToolSecret, handleTool("best-payment", calculateBestPayment));
+
+app.post("/tools/reward-balance", requireToolSecret, handleTool("reward-balance", getRewardBalance));
+app.get("/tools/reward-balance", requireToolSecret, handleTool("reward-balance", getRewardBalance));
+
+app.post("/tools/reward-value", requireToolSecret, handleTool("reward-value", calculateRewardValue));
+app.get("/tools/reward-value", requireToolSecret, handleTool("reward-value", calculateRewardValue));
+
+app.post("/tools/plan-conversation", requireToolSecret, handleTool("plan-conversation", planConversation));
+app.get("/tools/plan-conversation", requireToolSecret, handleTool("plan-conversation", planConversation));
+
+app.post("/tools/search-travel", requireToolSecret, handleTool("search-travel", searchTravel));
+app.get("/tools/search-travel", requireToolSecret, handleTool("search-travel", searchTravel));
+
+app.post("/tools/search-cabs", requireToolSecret, handleTool("search-cabs", searchCabs));
+app.get("/tools/search-cabs", requireToolSecret, handleTool("search-cabs", searchCabs));
+
+app.post("/tools/friend-compare", requireToolSecret, handleTool("friend-compare", compareFriendCards));
+app.get("/tools/friend-compare", requireToolSecret, handleTool("friend-compare", compareFriendCards));
+
+app.post("/tools/request-approval", requireToolSecret, handleTool("request-approval", requestApproval));
+app.get("/tools/request-approval", requireToolSecret, handleTool("request-approval", requestApproval));
+
+app.post("/tools/orchestrate-discovery", requireToolSecret, handleTool("orchestrate-discovery", runDiscovery));
+app.get("/tools/orchestrate-discovery", requireToolSecret, handleTool("orchestrate-discovery", runDiscovery));
+
 app.post("/api/outbound-call", async (req, res) => {
   const apiKey = process.env.BOLNA_API_KEY;
   const agentId = currentAgentId();
@@ -494,7 +629,11 @@ app.post("/api/outbound-call", async (req, res) => {
   res.status(response.status).json(body);
 });
 
-app.listen(port, () => {
-  console.log(`PerkPilot listening on http://localhost:${port}`);
-  startLiveSync();
-});
+if (!isVercel) {
+  app.listen(port, () => {
+    console.log(`PerkPilot listening on http://localhost:${port}`);
+    startLiveSync();
+  });
+}
+
+export default app;

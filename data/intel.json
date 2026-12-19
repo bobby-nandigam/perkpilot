@@ -1,0 +1,102 @@
+{
+  "friend": {
+    "user_id": "friend_priya",
+    "name": "Priya Mehta",
+    "city": "Mumbai",
+    "cards": ["axis-flipkart", "hdfc-millennia"],
+    "share_benefits": true,
+    "note": "Priya authorised sharing of card names and benefit metadata only."
+  },
+  "reward_balances": {
+    "demo": {
+      "hdfc-regalia": { "points": 18420, "unit": "HDFC Reward Points", "program": "HDFC SmartBuy" },
+      "icici-amazon-pay": { "points": 1260, "unit": "Amazon Pay balance", "program": "Amazon Pay" }
+    }
+  },
+  "travel": {
+    "flights": [
+      { "id": "indigo-del-goa", "provider": "IndiGo", "merchant_id": "indigo", "title": "IndiGo 6E 214", "meta": "Direct · 07:40 to 10:20 · Delhi to Goa", "price_inr": 5899, "fee_inr": 0, "category": "travel" },
+      { "id": "ai-del-goa", "provider": "Air India", "merchant_id": "airindia", "title": "Air India AI 804", "meta": "Direct · 13:05 to 15:40 · Delhi to Goa", "price_inr": 6420, "fee_inr": 0, "category": "travel" },
+      { "id": "mmt-del-goa", "provider": "MakeMyTrip", "merchant_id": "makemytrip", "title": "MakeMyTrip · IndiGo", "meta": "Compare bank coupons on MMT", "price_inr": 5749, "fee_inr": 249, "category": "travel" }
+    ],
+    "hotels": [
+      { "id": "taj-goa", "provider": "Taj", "merchant_id": "taj", "title": "Taj Holiday Village, Goa", "meta": "2 nights · breakfast included", "price_inr": 28400, "fee_inr": 0, "category": "hotel" },
+      { "id": "booking-goa", "provider": "Booking.com", "merchant_id": "booking", "title": "Candolim sea-view stay", "meta": "2 nights · free cancellation", "price_inr": 18600, "fee_inr": 199, "category": "hotel" },
+      { "id": "mmt-hotel-goa", "provider": "MakeMyTrip", "merchant_id": "makemytrip", "title": "MakeMyTrip · Goa resort", "meta": "2 nights · stay offer if eligible", "price_inr": 17250, "fee_inr": 249, "category": "hotel" }
+    ]
+  },
+  "cabs": [
+    { "id": "uber-go", "provider": "Uber", "merchant_id": "uber", "title": "Uber Go", "meta": "4 min away · 38 min trip", "price_inr": 480, "fee_inr": 20, "category": "mobility" },
+    { "id": "ola-mini", "provider": "Ola", "merchant_id": "ola", "title": "Ola Mini", "meta": "7 min away · 41 min trip", "price_inr": 450, "fee_inr": 20, "category": "mobility" },
+    { "id": "rapido-auto", "provider": "Rapido", "merchant_id": "rapido", "title": "Rapido Auto", "meta": "3 min away · 36 min trip", "price_inr": 320, "fee_inr": 10, "category": "mobility" }
+  ],
+  "offers": [
+    {
+      "offer_id": "hdfc-regalia-amazon-expired",
+      "bank": "HDFC Bank",
+      "card_id": "hdfc-regalia",
+      "merchant_id": "amazon",
+      "category": "shopping",
+      "discount_type": "instant",
+      "discount_percent": 15,
+      "max_discount_inr": 3000,
+      "min_transaction_inr": 10000,
+      "terms": "15% instant discount on Amazon. This campaign has ended.",
+      "verified": true,
+      "ends": "Expired 1 Nov 2026",
+      "urgent": false,
+      "logo": "/media/merchant/amazon",
+      "bank_logo": "/media/bank/hdfc"
+    },
+    {
+      "offer_id": "unverified-croma-rumor",
+      "bank": "HDFC Bank",
+      "card_id": "hdfc-regalia",
+      "merchant_id": "croma",
+      "category": "shopping",
+      "discount_type": "instant",
+      "discount_percent": 20,
+      "max_discount_inr": 5000,
+      "min_transaction_inr": 5000,
+      "terms": "Unverified social post claiming 20% off at Croma. Not a bank-confirmed offer.",
+      "verified": false,
+      "ends": "Unconfirmed",
+      "urgent": false,
+      "logo": "/media/merchant/croma",
+      "bank_logo": "/media/bank/hdfc"
+    },
+    {
+      "offer_id": "hdfc-regalia-taj-stay",
+      "bank": "HDFC Bank",
+      "card_id": "hdfc-regalia",
+      "merchant_id": "taj",
+      "category": "travel",
+      "discount_type": "instant",
+      "discount_percent": 10,
+      "max_discount_inr": 4000,
+      "min_transaction_inr": 15000,
+      "terms": "10% instant discount on Taj stays of ₹15,000 or more, capped at ₹4,000.",
+      "verified": true,
+      "ends": "31 Dec 2026",
+      "urgent": true,
+      "logo": "/media/merchant/taj",
+      "bank_logo": "/media/bank/hdfc"
+    },
+    {
+      "offer_id": "hdfc-regalia-booking",
+      "bank": "HDFC Bank",
+      "card_id": "hdfc-regalia",
+      "merchant_id": "booking",
+      "category": "travel",
+      "discount_type": "cashback",
+      "discount_percent": 8,
+      "max_discount_inr": 2500,
+      "min_transaction_inr": 8000,
+      "terms": "8% cashback on Booking.com stays, capped at ₹2,500.",
+      "verified": true,
+      "ends": "20 days left",
+      "logo": "/media/merchant/booking",
+      "bank_logo": "/media/bank/hdfc"
+    }
+  ]
+}

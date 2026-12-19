@@ -86,3 +86,4 @@ if (!String(persisted.last_conversation || "").includes("laptop") && !String(per
 }
 
 console.log("Phase 1 wallet and tool engine passed.");
+await import("./eval-agent.mjs");

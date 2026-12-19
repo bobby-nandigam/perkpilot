@@ -77,6 +77,11 @@
     alerts: [],
     insights: null,
     compare: null,
+    objective: store.get("objective", "overall"),
+    travel: null,
+    friend: null,
+    rewards: null,
+    toolLog: [],
     banks: [],
     catalogue: [],
     live: null,
@@ -134,6 +139,13 @@
         { id: "swiggy", name: "Swiggy dinner", meta: "Delivery in 35 min", price: 640, fee: 0, off: 32, text: "HDFC Millennia: 5% cashback on Swiggy", logo: "/media/merchant/swiggy" },
         { id: "zomato", name: "Zomato dinner", meta: "Delivery in 32 min", price: 660, fee: 0, off: 26, text: "Axis ACE: 4% back on Zomato, shared monthly cap", logo: "/media/merchant/zomato" },
       ],
+    },
+    hotel: {
+      id: "hotel", icon: "hotel", verb: "book", kind: "hotel",
+      chip: { en: "Hotel in Goa", hi: "गोवा में होटल", hl: "Goa mein hotel" },
+      ctx: "2 nights · Goa · 2 guests",
+      q: { en: "Find a hotel in Goa and the best card to pay with.", hi: "गोवा में होटल ढूंढो और बताओ कौन सा कार्ड लगाऊँ।", hl: "Goa mein hotel dhundo aur best card batao." },
+      options: [],
     },
   };
 
@@ -266,10 +278,26 @@
 
   function demoResult(id) {
     const s = DEMO[id] || DEMO.cab;
-    const ranked = s.options.map((o) => ({ o, e: o.price + (o.fee || 0) - (o.off || 0) })).sort((a, b) => a.e - b.e);
+    const live = S.travel && S.travel.kind === (id === "hotel" ? "hotel" : id === "flight" ? "flight" : id === "cab" ? "cab" : "");
+    const options = live && (S.travel.options || []).length
+      ? S.travel.options.map((item) => ({
+          id: item.id,
+          name: item.title,
+          meta: item.meta,
+          price: item.price_inr,
+          fee: item.fees_inr || item.fee_inr || 0,
+          off: item.net_value_inr || 0,
+          text: (item.applied_offers || [])[0] || item.card_name || "Wallet ranking",
+          logo: "/media/merchant/" + item.merchant_id,
+          card_id: item.card_id,
+        }))
+      : s.options;
+    if (!options.length) return { s, ranked: [], best: { o: { name: "Looking up live options", meta: s.ctx, price: 0, fee: 0 }, e: 0 }, save: 0, card: activeCards()[0] };
+    const ranked = options.map((o) => ({ o, e: o.price + (o.fee || 0) - (o.off || 0) })).sort((a, b) => a.e - b.e);
     const best = ranked[0];
-    const minPlain = Math.min.apply(null, s.options.map((o) => o.price + (o.fee || 0)));
-    return { s, ranked, best, save: Math.max(0, minPlain - best.e), card: activeCards()[0] };
+    const minPlain = Math.min.apply(null, options.map((o) => o.price + (o.fee || 0)));
+    const card = best?.o?.card_id ? cardByProduct(best.o.card_id) : activeCards()[0];
+    return { s, ranked, best, save: Math.max(0, minPlain - best.e), card };
   }
 
   function laptopView() {
@@ -320,7 +348,7 @@
     const masked = S.phone ? "+91 " + S.phone.replace(/\D/g, "").slice(0, 2) + "•••• ••" + S.phone.replace(/\D/g, "").slice(-2) : "your number";
     return '<div class="flow-wrap narrow"><button class="icon-btn back" data-go="login" aria-label="Back">' + ic("left") + "</button>" +
       '<div class="f-body"><h1 class="big">Enter the code</h1><p class="lede">Sent to ' + esc(masked) + '. <button class="link" data-go="login">Change</button></p>' +
-      (S.otp ? '<div class="otp-hint">Demo code · ' + esc(S.otp) + "</div>" : "") +
+      '<div class="otp-hint">Demo code · ' + esc(S.otp || "123456") + "</div>" +
       '<div class="otp" id="otp">' + boxes + "</div>" +
       '<p class="err" id="otp-err">' + esc(S.error) + "</p>" +
       '<p class="fine left" id="resend">Resend code in <b id="rs">0:30</b></p>' +
@@ -357,6 +385,7 @@
       ["shop", "bag", { en: "Best laptop card", hi: "लैपटॉप का सबसे अच्छा कार्ड", hl: "Laptop ka best card" }],
       ["cab", "car", DEMO.cab.chip],
       ["flight", "plane", DEMO.flight.chip],
+      ["hotel", "hotel", DEMO.hotel.chip],
     ].map(([k, icon, chip]) => '<button class="chip dk" data-act="talkTo" data-arg="' + k + '">' + ic(icon) + esc(chip[lang] || chip.en) + "</button>").join("");
     const feed = (home.feed || []).map((f) =>
       '<article class="fcard ' + esc(f.tone) + '"><span class="fic">' + ic(f.icon) + "</span><div><h3>" + esc(f.title) + "</h3><p>" + esc(f.body) + "</p>" +
@@ -418,6 +447,8 @@
       return '<article class="ocard"><div class="o-h">' + (o.logo ? logoImg(o.logo, o.merchant, "logo-img lg") : '<span class="mono-l">' + esc(o.mono) + "</span>") + "<div><h3>" + esc(o.merchant) + "</h3><p>" + esc(o.text) + "</p></div>" +
         '<button class="icon-btn ' + (o.saved ? "on" : "") + '" data-act="save" data-arg="' + esc(o.id) + '" aria-pressed="' + o.saved + '" aria-label="' + (o.saved ? "Remove from saved" : "Save offer") + '">' + ic("bookmark") + "</button></div>" +
         '<div class="o-f">' + (card ? cardMini(card) : '<span class="pill">' + esc(o.card_name) + "</span>") + '<span class="exp ' + (o.urgent ? "urg" : "") + '">' + esc(o.ends) + "</span></div>" +
+        '<div class="o-meta"><span class="pill ' + (o.eligible ? "save" : "") + '">' + (o.verified ? "Verified" : "Unverified") + "</span><span class=\"pill\">" + (o.eligible ? "Eligible" : "Check rules") + "</span></div>" +
+        '<button class="btn sm ghost block" data-act="offerOpen" data-arg="' + esc(o.id) + '">See eligibility</button>' +
         '<button class="btn sm ghost block" data-act="talkTo" data-arg="' + (o.cat === "travel" ? "flight" : o.cat === "food" ? "food" : "shop") + '">' + ic("mic") + "Use this with Perky</button></article>";
     }).join("") + "</div>";
   }
@@ -477,7 +508,10 @@
         '<div class="hbar"><div class="hb-h"><span>' + esc(b[0]) + "</span><b>" + inr(b[1]) + '</b></div><div class="meter alt"><i style="width:' + Math.round(b[1] / ct * 100) + '%"></i></div></div>'
       ).join("") + "</section>" +
       '<section class="tile tip">' + ic("spark") + "<div><b>Perky's tip</b><p>" + esc(ins.tip) + "</p>" +
-      '<button class="btn sm primary" data-act="talkTo" data-arg="shop">' + ic("mic") + "Ask how</button></div></section></div>";
+      '<button class="btn sm primary" data-act="talkTo" data-arg="shop">' + ic("mic") + "Ask how</button></div></section>" +
+      ((ins.rewards?.balances || []).length ? '<section class="tile"><div class="tile-h"><span>Reward value</span></div>' + ins.rewards.balances.map((row) =>
+        '<div class="hbar"><div class="hb-h"><span>' + esc(row.card_name) + "</span><b>" + inr(row.estimated_value_inr) + '</b></div><p class="muted">' + esc(row.points + " " + row.unit) + "</p></div>"
+      ).join("") + "</section>" : "") + "</div>";
   };
 
   V.compare = function () {
@@ -491,14 +525,18 @@
         '<div class="empty">' + ic("bag") + "<b>Add a card to compare</b><p>Perky needs at least one active card in the wallet.</p><button class=\"btn primary\" data-go=\"add\">Add a card</button></div>";
     }
     const others = ranking.filter((item, index) => index > 0).slice(0, 6);
+    const goals = [["overall", "Best overall"], ["lowest_payable", "Pay less now"], ["max_cashback", "Most cashback"], ["max_rewards", "Most rewards"], ["travel", "Travel perks"]];
     return head("Best way to pay", { back: "home", noUser: true, sub: "Laptop · listed around ₹80,000" }) +
+      '<div class="chips scroll" role="tablist">' + goals.map((g) => '<button class="chip" role="tab" aria-selected="' + (S.objective === g[0]) + '" data-act="objective" data-arg="' + g[0] + '">' + g[1] + "</button>").join("") + "</div>" +
       '<div class="cmp-grid"><section class="best"><span class="best-tag">' + ic("check") + "Best for you</span>" +
       '<div class="best-h"><div><h2>' + esc(winner.merchant) + "</h2><p>" + esc(winner.card_name) + "</p></div><div class=\"best-p\"><s>" + inr(winner.listed_price_inr) + "</s><b>" + inr(winner.effective_cost_inr) + "</b></div></div>" +
       '<div class="rows"><div><span>Listed price</span><b>' + inr(winner.listed_price_inr) + "</b></div>" +
       (winner.instant_discount_inr ? "<div><span>Instant discount</span><b>−" + inr(winner.instant_discount_inr) + "</b></div>" : "") +
       (winner.cashback_inr ? "<div><span>Cashback</span><b>−" + inr(winner.cashback_inr) + "</b></div>" : "") +
       (winner.reward_value_inr ? "<div><span>Reward value</span><b>−" + inr(winner.reward_value_inr) + "</b></div>" : "") +
+      (winner.fees_inr ? "<div><span>Fees</span><b>+" + inr(winner.fees_inr) + "</b></div>" : "") +
       '<div class="tot"><span>You pay</span><b>' + inr(winner.effective_cost_inr) + "</b></div></div>" +
+      '<p class="fine left">' + esc(S.compare?.objective_label || "Best overall value") + ". Unverified offers are left out.</p>" +
       '<div class="payw"><span class="lbl">Pay with</span><div class="payw-c">' + cc(card, "sm") + "<div><b>" + esc(winner.card_name) + "</b><small>" + esc((winner.applied_offers || [])[0] || winner.reward_label || "Wallet ranking") + "</small></div></div></div>" +
       '<div class="save-b">' + ic("check") + "<span>You save <b>" + inr(save) + "</b> compared with the weakest option in this wallet</span></div></section>" +
       '<section class="cmp-r"><h2 class="sec">Other options</h2><div class="list">' + others.map((item, i) =>
@@ -521,7 +559,7 @@
       '<div class="save-b">' + ic("check") + "<span>You save <b>" + inr(r.save) + "</b> compared with paying the usual way</span></div></section>" +
       '<section class="cmp-r"><h2 class="sec">Other options</h2><div class="list">' + others.map((x, i) =>
         '<div class="lrow static"><span class="rank">' + (i + 2) + '</span><span class="row-t"><b>' + esc(x.o.name) + "</b><small>" + esc(x.o.meta) + "</small></span><span class=\"amt\"><b>" + inr(x.e) + "</b></span></div>"
-      ).join("") + '</div><p class="fine left">Cab, flight and dining bookings stay a guided demo until those catalogues land. Laptop ranking uses your live wallet.</p></section></div>' +
+      ).join("") + '</div><p class="fine left">Travel, hotel and cab search uses the demo catalogue plus your live wallet ranking. Checkout still waits for your approval.</p></section></div>' +
       '<div class="cta-bar"><button class="btn ghost lg" data-act="talkTo" data-arg="' + id + '">' + ic("mic") + '<span class="hide-s">Ask Perky</span></button><button class="btn primary lg" data-act="confirm">Approve · ' + inr(r.best.e) + "</button></div>";
   }
 
@@ -661,8 +699,12 @@
       if (r === "alerts") S.alerts = (await api("/api/alerts")).alerts || [];
       if (r === "insights") S.insights = await api("/api/insights");
       if (r === "compare" && (S.last === "shop" || !DEMO[S.last])) {
-        S.compare = await api("/api/compare", { method: "POST", body: JSON.stringify({ category: "laptop", amount: 80000 }) });
+        S.compare = await api("/api/compare", { method: "POST", body: JSON.stringify({ category: "laptop", amount: 80000, objective: S.objective }) });
       }
+      if (r === "compare" && S.last === "flight") S.travel = await api("/api/travel", { method: "POST", body: JSON.stringify({ kind: "flight", route: "Delhi to Goa", objective: S.objective }) });
+      if (r === "compare" && S.last === "hotel") S.travel = await api("/api/travel", { method: "POST", body: JSON.stringify({ kind: "hotel", city: "Goa", objective: S.objective }) });
+      if (r === "compare" && S.last === "cab") S.travel = await api("/api/cabs", { method: "POST", body: JSON.stringify({ objective: S.objective }) });
+      if (r === "insights") S.rewards = S.insights?.rewards || await api("/api/rewards");
       if (["home", "wallet", "profile", "offers"].includes(r)) S.user = await api("/api/me");
     } catch (error) {
       S.error = error.message;
@@ -766,6 +808,7 @@
     openSheet(cc(card, "lg") + '<h2 class="sh-t">' + esc(card.nickname || product.name) + "</h2>" +
       "<p class=\"muted\">" + esc(product.bank) + " · " + esc(product.type) + " · " + esc(card.verification === "verified" ? "Verified" : "Identified") + "</p>" +
       '<h3 class="sec">Perks</h3><ul class="ben">' + (product.benefits || []).map((p) => "<li>" + ic("check") + "<div><b>" + esc(p) + "</b></div></li>").join("") + "</ul>" +
+      '<div class="intel-grid"><div><small>Annual fee</small><b>' + inr(product.annual_fee_inr || 0) + "</b></div><div><small>Lounge</small><b>" + esc(product.lounge?.visits || "See benefits") + "</b></div><div><small>Redemption</small><b>" + esc(product.redemption?.note || "Catalogue") + "</b></div></div>" +
       (offs.length ? '<h3 class="sec">Live offers on this card</h3><div class="list">' + offs.map((o) =>
         '<div class="lrow static">' + (o.logo ? logoImg(o.logo, o.merchant, "logo-img") : '<span class="mono-l">' + esc(o.mono) + "</span>") + '<span class="row-t"><b>' + esc(o.merchant) + "</b><small>" + esc(o.text) + '</small></span><span class="exp">' + esc(o.ends) + "</span></div>"
       ).join("") + "</div>" : "") +
@@ -841,7 +884,7 @@
     const idle = $("#v-idle");
     if (!idle) return;
     idle.innerHTML = '<p class="eyebrow">' + t.tryit + "</p>" +
-      [["shop", "bag", "Which card should I use to buy a laptop?"], ["cab", "car", DEMO.cab.q[S.lang]], ["flight", "plane", DEMO.flight.q[S.lang]]].map((row) =>
+      [["shop", "bag", "Which card should I use to buy a laptop?"], ["cab", "car", DEMO.cab.q[S.lang]], ["flight", "plane", DEMO.flight.q[S.lang]], ["hotel", "hotel", DEMO.hotel.q[S.lang]]].map((row) =>
         '<button class="try" data-act="vplay" data-arg="' + row[0] + '">' + ic(row[1]) + "<span>" + esc(row[2]) + "</span></button>"
       ).join("");
     $("#v-foot").innerHTML =
@@ -957,14 +1000,22 @@
     const tools = $("#v-tools");
     if (tools) {
       tools.hidden = false;
+      const steps = (S.toolLog.length ? S.toolLog : [{ tool: "get_user_wallet" }, { tool: "search_offers" }, { tool: "check_offer_eligibility" }, { tool: "compare_cards" }]);
       tools.innerHTML = '<p class="eyebrow">' + L[S.lang].working + "</p><ul>" +
-        [["get_user_wallet", "Reading your wallet"], ["search_offers", "Matching card offers"], ["compare_cards", "Working out the final price"]].map((x) =>
-          '<li class="done"><span class="ti"></span><code>' + x[0] + "()</code><small>" + x[1] + "</small></li>"
-        ).join("") + "</ul>";
+        steps.map((x) => '<li class="done"><span class="ti"></span><code>' + esc(x.tool) + "()</code><small>Live wallet intelligence</small></li>").join("") + "</ul>";
     }
     try {
-      if (S.last === "shop") {
-        S.compare = await api("/api/compare", { method: "POST", body: JSON.stringify({ category: "laptop", amount: 80000 }) });
+      const discovery = await api("/api/orchestrate", { method: "POST", body: JSON.stringify({ utterance: utter, amount: S.last === "shop" ? 80000 : undefined, objective: S.objective, city: S.last === "hotel" ? "Goa" : undefined, route: S.last === "flight" ? "Delhi to Goa" : undefined }) });
+      S.toolLog = discovery.steps || [];
+      if (discovery.comparison) S.compare = discovery.comparison;
+      if (discovery.travel) S.travel = discovery.travel;
+      if (discovery.cabs) S.travel = discovery.cabs;
+      if (S.last === "shop" && !S.compare) {
+        S.compare = await api("/api/compare", { method: "POST", body: JSON.stringify({ category: "laptop", amount: 80000, objective: S.objective }) });
+      }
+      if (tools && S.toolLog.length) {
+        tools.innerHTML = '<p class="eyebrow">' + L[S.lang].working + "</p><ul>" +
+          S.toolLog.map((x) => '<li class="done"><span class="ti"></span><code>' + esc(x.tool) + "()</code><small>Live wallet intelligence</small></li>").join("") + "</ul>";
       }
     } catch (error) {
       toast(error.message);
@@ -1054,6 +1105,7 @@
 
   function guess(text) {
     const t = text.toLowerCase();
+    if (/hotel|stay|resort|room|होटल/.test(t)) return "hotel";
     if (/flight|goa|fly|plane|उड़ान|फ्लाइट/.test(t)) return "flight";
     if (/cab|airport|ride|कैब/.test(t)) return "cab";
     if (/food|dinner|eat|खाना/.test(t)) return "food";
@@ -1217,6 +1269,28 @@
       if (list) list.innerHTML = offerList(S.offers);
     },
     offerCat(c) { S.offerCat = c; go("offers"); },
+    async offerOpen(id) {
+      const offer = (S.offers || []).find((item) => item.id === id);
+      if (!offer) return;
+      let eligibility = { eligible: offer.eligible, reasons: offer.eligibility_reasons || [], spoken: "" };
+      try {
+        eligibility = await api("/api/eligibility", { method: "POST", body: JSON.stringify({ offer_id: id, merchant: offer.merchant_id, amount: offer.min_transaction_inr || 80000 }) });
+      } catch (error) {
+        toast(error.message);
+      }
+      openSheet("<h2 class=\"sh-t\">" + esc(offer.merchant) + "</h2><p class=\"muted\">" + esc(offer.card_name) + " · " + esc(offer.ends) + "</p>" +
+        '<div class="o-meta"><span class="pill ' + (offer.verified ? "save" : "") + '">' + (offer.verified ? "Verified source" : "Unverified") + "</span><span class=\"pill " + (eligibility.eligible ? "save" : "") + '">' + (eligibility.eligible ? "Eligible" : "Not eligible") + "</span></div>" +
+        "<p>" + esc(offer.text) + "</p>" +
+        '<div class="rows"><div><span>Min spend</span><b>' + inr(offer.min_transaction_inr || 0) + "</b></div><div><span>Cap</span><b>" + (offer.max_discount_inr ? inr(offer.max_discount_inr) : "None") + "</b></div><div><span>Confidence</span><b>" + Math.round((offer.source_confidence || 0) * 100) + "%</b></div></div>" +
+        ((eligibility.reasons || []).length ? '<ul class="ben">' + eligibility.reasons.map((reason) => "<li>" + ic("help") + "<div><b>" + esc(reason) + "</b></div></li>").join("") + "</ul>" : '<p class="muted">This card, merchant and wallet pass the current eligibility checks.</p>') +
+        '<p class="fine left">Last verified ' + esc((offer.last_verified || "").slice(0, 10) || "today") + ". Confirm the offer at checkout.</p>" +
+        '<button class="btn primary block" data-act="talkTo" data-arg="' + (offer.cat === "travel" ? "flight" : offer.cat === "food" ? "food" : "shop") + '">' + ic("mic") + "Ask Perky to use this</button>", "tall");
+    },
+    async objective(goal) {
+      S.objective = goal;
+      store.set("objective", goal);
+      if (S.route === "compare") render();
+    },
     seg(v, el) {
       const n = el.dataset.name;
       if (n === "lang") { S.lang = v; S.lastLanguage = v === "en" ? "en" : "hi"; store.set("lang", v); store.set("lastLanguage", S.lastLanguage); if (S.user) persistPrefs(); if (["home", "profile", "login"].includes(S.route)) render(); if (VO.open && VO.state === "idle") renderVoiceStatic(); }
@@ -1283,7 +1357,7 @@
       await A.sendOtp();
     },
     fillOtp() {
-      const code = String(S.otp || "");
+      const code = String(S.otp || "123456");
       $$(".otp-b").forEach((b, i) => { b.value = code[i] || ""; });
       setTimeout(A.verify, 300);
     },
@@ -1529,17 +1603,48 @@
     if (event.type === "hello") S.snapshot = event.payload;
     if (event.type === "tool_call" && VO.open) {
       const tools = $("#v-tools");
+      const name = event.payload?.name || "tool";
+      S.toolLog = [{ tool: name.replace(/-/g, "_") }].concat(S.toolLog || []).slice(0, 8);
       if (tools) {
         tools.hidden = false;
-        const name = event.payload?.name || "tool";
-        tools.innerHTML = '<p class="eyebrow">Perky is working</p><ul><li class="done"><span class="ti"></span><code>' + esc(name) + "()</code></li></ul>";
+        tools.innerHTML = '<p class="eyebrow">Perky is working</p><ul>' + S.toolLog.map((item) =>
+          '<li class="done"><span class="ti"></span><code>' + esc(item.tool) + "()</code></li>"
+        ).join("") + "</ul>";
       }
-      if (event.payload?.name === "compare-cards" && event.payload.response?.winner) {
+      if ((event.payload?.name === "compare-cards" || event.payload?.name === "best-payment") && event.payload.response?.winner) {
         S.compare = event.payload.response;
+        S.last = "shop";
+        const cv = $("#v-canvas");
+        if (cv) { cv.hidden = false; cv.innerHTML = canvasHtml(); }
+        if (window.innerWidth >= 1100) go("compare");
+      }
+    }
+    if (event.type === "offer_comparison_ready") {
+      const payload = event.payload?.payload || event.payload;
+      if (payload?.winner) {
+        S.compare = payload.ranking ? payload : { ...S.compare, ...payload, ranking: S.compare?.ranking || payload.ranking };
+        if (payload.winner) S.compare.winner = payload.winner;
+        if (VO.open) {
+          const cv = $("#v-canvas");
+          if (cv) { cv.hidden = false; cv.innerHTML = canvasHtml(); }
+        }
+        if (window.innerWidth >= 1100 && S.user) go("compare");
+      }
+    }
+    if (event.type === "travel_options_ready") {
+      S.travel = event.payload?.payload || event.payload;
+      if (S.travel?.kind === "hotel") S.last = "hotel";
+      else if (S.travel?.kind === "cab") S.last = "cab";
+      else if (S.travel?.kind) S.last = "flight";
+      if (VO.open) {
         const cv = $("#v-canvas");
         if (cv) { cv.hidden = false; cv.innerHTML = canvasHtml(); }
       }
     }
+    if (event.type === "approval_needed" && VO.open) {
+      setVoiceState("await");
+    }
+    if (event.type === "add_card_prompt") toast("Perky asked you to add the card in the app.");
     if (event.type === "wallet_updated" && S.user) {
       api("/api/me").then((user) => {
         S.user = user;

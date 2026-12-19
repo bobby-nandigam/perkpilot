@@ -2,18 +2,19 @@
   "name": "perkpilot",
   "version": "0.1.0",
   "private": true,
-  "description": "PerkPilot Phase 1: card wallet onboarding plus Bolna voice recommendations.",
+  "description": "PerkPilot: wallet, financial intelligence, and Bolna conversational orchestration.",
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "setup:bolna": "node scripts/setup-bolna.mjs",
     "test:tools": "node scripts/test-tools.mjs",
+    "test:eval": "node scripts/eval-agent.mjs",
     "build:catalog": "node scripts/build-catalog.mjs",
     "sync:catalog": "node -e \"import('./src/sync.js').then((m) => m.refreshLiveCatalog()).then((live) => console.log(live.synced_at, live.logo_count))\""
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "cors": "^2.8.5",

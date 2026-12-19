@@ -3,9 +3,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { catalog, reloadCatalog } from "./catalogue.js";
 import { mediaCount, prefetchMedia } from "./media.js";
+import { bundledDataDir, ensureParentDir, runtimeDataDir } from "./paths.js";
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const livePath = path.join(root, "data/live.json");
+const livePath = path.join(runtimeDataDir, "live.json");
+const bundledLivePath = path.join(bundledDataDir, "live.json");
 
 const SOURCES = [
   { id: "sbi-flipkart", url: "https://www.sbicard.com/en/personal/offer/flipkart-nov26.page", offer_ids: ["sbi-elite-flipkart-emi", "sbi-prime-flipkart-emi", "sbi-simplyclick-flipkart-emi"] },
@@ -16,9 +17,10 @@ const SOURCES = [
 ];
 
 function readLive() {
-  if (!fs.existsSync(livePath)) return { offers: [], sources: [] };
+  const file = fs.existsSync(livePath) ? livePath : bundledLivePath;
+  if (!fs.existsSync(file)) return { offers: [], sources: [] };
   try {
-    return JSON.parse(fs.readFileSync(livePath, "utf8"));
+    return JSON.parse(fs.readFileSync(file, "utf8"));
   } catch {
     return { offers: [], sources: [] };
   }
@@ -95,6 +97,7 @@ export async function refreshLiveCatalog({ prefetch = true } = {}) {
     offers: [...offerMap.values()],
     logo_count: logos.stored,
   };
+  ensureParentDir(livePath);
   fs.writeFileSync(livePath, JSON.stringify(live, null, 2));
   reloadCatalog();
   return live;

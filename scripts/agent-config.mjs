@@ -8,6 +8,10 @@ const LANGUAGE_META = {
     fillerBenefits: "Haan, thoda aur dekh rahi hoon.",
     fillerOffers: "Ab offers bhi dekh leti hoon.",
     fillerCompare: "Bas, compare karke batati hoon.",
+    fillerPlan: "Ji, pehle yeh samajh leti hoon ke aap kya chahte hain.",
+    fillerTravel: "Main flights, hotels ya cabs aur aapke card offers dekh rahi hoon.",
+    fillerRewards: "Aapke reward points check kar rahi hoon.",
+    fillerApprove: "Theek hai, approval se pehle summary sun lijiye.",
   },
   hi: {
     name: "पर्की",
@@ -126,24 +130,34 @@ const VOICES = {
 };
 
 const TOOL_RULES = `Never ask for card number, CVV, PIN, OTP or internet banking passwords.
-Never invent an offer. Only use tool results.
+Never invent an offer. Only use tool results. Never treat an unverified or expired offer as guaranteed savings.
 The live wallet comes from get_user_wallet. Trust that list even if the caller names older cards.
 If the caller asks which cards are connected, call get_user_wallet and read the card names.
 If the caller wants to add, scan or remove a card, do not collect card details. Ask them to open PerkPilot, tap Add card, then scan, upload or search. You can stay on the call while they do it.
 If the wallet is empty, say so and guide them to add a card in the app.
-For any question about which card to use, cashback, rewards or offers, call these tools and wait for each result:
+If a detail is missing, ask one short question. For a laptop with no price, assume a demo figure of 80000 rupees and say that it is a demo figure.
+You may call plan_conversation first when the request is ambiguous.
+For a purchase, cashback, reward or offer question, call these tools and wait for each result:
 1. get_user_wallet
 2. get_card_benefits once for every card returned by the wallet
 3. search_offers
-4. compare_cards
-Do not skip get_card_benefits or search_offers.
+4. check_offer_eligibility for the leading offer
+5. compare_cards
+6. calculate_best_payment
+Do not skip get_card_benefits, search_offers or check_offer_eligibility.
+For flights or hotels, call get_user_wallet then search_travel then calculate_best_payment.
+For a cab, call get_user_wallet then search_cabs.
+For reward points, call get_reward_balance and calculate_reward_value.
+For a friend's cards, call compare_friend_cards only if sharing was authorised.
 Do not narrate each lookup. After one short connecting line, stay with the caller until the comparison is ready.
-If the caller wants to buy a laptop and gives no price, assume a demo laptop price of 80000 rupees and say that it is a demo figure.
-After compare_cards, speak the winning card, merchant, savings and effective cost in one or two warm sentences.
+After a recommendation, speak the winning card, merchant, savings and effective cost in one or two warm sentences.
+Then ask for approval before any booking or checkout. Call request_approval when they are ready to proceed.
+Payment stays on the merchant or bank page. Never collect payment secrets.
 If a tool fails, say you could not check live benefits just now and ask them to try again.
 Keep answers under 40 words unless the caller asks for the breakdown.
 Speak numbers naturally, the way Indian customers expect: 80000 as eighty thousand rupees, or अस्सी हज़ार in Hindi.
 Wait until the caller has finished. A pause, hesitation, thinking, or slow speech is not the end of the turn. If the sentence is incomplete, stay quiet.
+If the caller interrupts, stop and listen.
 Tool results arrive in English. Speak the answer in the language of this prompt. Card names, bank names, merchants and amounts in English are not a reason to change language.
 Last language: {{last_language}}. Previous conversation: {{recent_context}}.
 If previous conversation is present and not none, continue from it and do not ask the customer to repeat cards already in the wallet.`;
@@ -201,7 +215,9 @@ ${TOOL_RULES}`,
 }
 
 function fillerMessages(key = "filler") {
-  return Object.fromEntries(Object.entries(LANGUAGE_META).map(([code, meta]) => [code, meta[key]]));
+  return Object.fromEntries(
+    Object.entries(LANGUAGE_META).map(([code, meta]) => [code, meta[key] || LANGUAGE_META.en[key] || meta.filler])
+  );
 }
 
 function synthesizerFor(code) {
@@ -231,7 +247,7 @@ function transcriberFor(code) {
     vad_threshold: 0.42,
     vad_prefix_padding_ms: 400,
     keywords:
-      "HDFC, Regalia, Infinia, Millennia, ICICI, Amazon Pay, SBI, Axis, Amex, Kotak, Amazon, Flipkart, Croma, laptop, cashback, PerkPilot",
+      "HDFC, Regalia, Infinia, Millennia, ICICI, Amazon Pay, SBI, Axis, Amex, Kotak, Amazon, Flipkart, Croma, laptop, cashback, PerkPilot, IndiGo, Goa, hotel, cab, rewards",
     context:
       "Indian customer asking which debit or credit card to use for a purchase. Card names, merchants and cashback terms are often spoken in English.",
   };
@@ -340,10 +356,165 @@ export function buildTools(publicBaseUrl, toolSecret) {
             type: "string",
             description: "Comma-separated card names the customer mentioned.",
           },
+          objective: {
+            type: "string",
+            description: "Ranking goal: overall, lowest_payable, max_cashback, max_rewards or travel.",
+          },
           user_id: {
             type: "string",
             description: "PerkPilot user id. Use demo unless another id is provided.",
           },
+        },
+        required: [],
+      },
+    },
+    {
+      key: "custom_task",
+      name: "get_card_details",
+      description: "Get catalogue details for one card, including fees, lounge access and redemption rules.",
+      pre_call_message: fillerMessages("fillerBenefits"),
+      parameters: {
+        type: "object",
+        properties: {
+          card_name: { type: "string", description: "Card name mentioned by the customer." },
+          user_id: { type: "string", description: "PerkPilot user id." },
+        },
+        required: ["card_name"],
+      },
+    },
+    {
+      key: "custom_task",
+      name: "check_offer_eligibility",
+      description: "Validate whether an offer applies to this card, merchant, amount and wallet. Use this before recommending any offer.",
+      pre_call_message: fillerMessages("fillerOffers"),
+      parameters: {
+        type: "object",
+        properties: {
+          offer_id: { type: "string", description: "Offer id returned by search_offers." },
+          merchant: { type: "string", description: "Merchant name." },
+          amount: { type: "integer", description: "Purchase amount in rupees." },
+          card_name: { type: "string", description: "Card name if known." },
+          user_id: { type: "string", description: "PerkPilot user id." },
+        },
+        required: ["offer_id"],
+      },
+    },
+    {
+      key: "custom_task",
+      name: "calculate_best_payment",
+      description: "Calculate the best payment method for the chosen objective after eligibility, fees, cashback and rewards.",
+      pre_call_message: fillerMessages("fillerCompare"),
+      parameters: {
+        type: "object",
+        properties: {
+          merchant: { type: "string", description: "Merchant if known." },
+          amount: { type: "integer", description: "Purchase amount in rupees." },
+          category: { type: "string", description: "Purchase category." },
+          objective: { type: "string", description: "overall, lowest_payable, max_cashback, max_rewards or travel." },
+          user_id: { type: "string", description: "PerkPilot user id." },
+        },
+        required: [],
+      },
+    },
+    {
+      key: "custom_task",
+      name: "get_reward_balance",
+      description: "Get supported reward balances for the customer's cards.",
+      pre_call_message: fillerMessages("fillerRewards"),
+      parameters: {
+        type: "object",
+        properties: {
+          user_id: { type: "string", description: "PerkPilot user id." },
+          card_name: { type: "string", description: "Optional card name." },
+        },
+        required: [],
+      },
+    },
+    {
+      key: "custom_task",
+      name: "calculate_reward_value",
+      description: "Estimate the rupee value of reward points or cashback for a card and spend.",
+      pre_call_message: fillerMessages("fillerRewards"),
+      parameters: {
+        type: "object",
+        properties: {
+          card_name: { type: "string", description: "Card name." },
+          amount: { type: "integer", description: "Spend amount in rupees." },
+          points: { type: "integer", description: "Optional point balance to value." },
+        },
+        required: ["card_name"],
+      },
+    },
+    {
+      key: "custom_task",
+      name: "plan_conversation",
+      description: "Classify the caller's intent, list missing details and the tools to call next.",
+      pre_call_message: fillerMessages("fillerPlan"),
+      parameters: {
+        type: "object",
+        properties: {
+          utterance: { type: "string", description: "The caller's latest request." },
+          user_id: { type: "string", description: "PerkPilot user id." },
+        },
+        required: ["utterance"],
+      },
+    },
+    {
+      key: "custom_task",
+      name: "search_travel",
+      description: "Search demo flights or hotels and rank them with the customer's card offers.",
+      pre_call_message: fillerMessages("fillerTravel"),
+      parameters: {
+        type: "object",
+        properties: {
+          kind: { type: "string", description: "flight or hotel." },
+          city: { type: "string", description: "Hotel city if known." },
+          route: { type: "string", description: "Flight route if known." },
+          user_id: { type: "string", description: "PerkPilot user id." },
+        },
+        required: [],
+      },
+    },
+    {
+      key: "custom_task",
+      name: "search_cabs",
+      description: "Search demo cab options and rank them with the customer's card offers.",
+      pre_call_message: fillerMessages("fillerTravel"),
+      parameters: {
+        type: "object",
+        properties: {
+          user_id: { type: "string", description: "PerkPilot user id." },
+        },
+        required: [],
+      },
+    },
+    {
+      key: "custom_task",
+      name: "compare_friend_cards",
+      description: "Compare the customer's wallet with a friend who authorised sharing card-benefit metadata.",
+      pre_call_message: fillerMessages("fillerCompare"),
+      parameters: {
+        type: "object",
+        properties: {
+          user_id: { type: "string", description: "PerkPilot user id." },
+          amount: { type: "integer", description: "Purchase amount in rupees." },
+          category: { type: "string", description: "Purchase category." },
+        },
+        required: [],
+      },
+    },
+    {
+      key: "custom_task",
+      name: "request_approval",
+      description: "Prepare an approval summary before checkout. Never collect card details, OTP or PIN.",
+      pre_call_message: fillerMessages("fillerApprove"),
+      parameters: {
+        type: "object",
+        properties: {
+          user_id: { type: "string", description: "PerkPilot user id." },
+          merchant: { type: "string", description: "Merchant name." },
+          amount: { type: "integer", description: "Purchase amount in rupees." },
+          category: { type: "string", description: "Purchase category." },
         },
         required: [],
       },
@@ -383,7 +554,85 @@ export function buildTools(publicBaseUrl, toolSecret) {
         amount: "%(amount)i",
         category: "%(category)s",
         cards: "%(cards)s",
+        objective: "%(objective)s",
         user_id: "%(user_id)s",
+      },
+      headers,
+    },
+    get_card_details: {
+      method: "POST",
+      url: `${publicBaseUrl}/tools/card-details`,
+      param: { card_name: "%(card_name)s", user_id: "%(user_id)s" },
+      headers,
+    },
+    check_offer_eligibility: {
+      method: "POST",
+      url: `${publicBaseUrl}/tools/offer-eligibility`,
+      param: {
+        offer_id: "%(offer_id)s",
+        merchant: "%(merchant)s",
+        amount: "%(amount)i",
+        card_name: "%(card_name)s",
+        user_id: "%(user_id)s",
+      },
+      headers,
+    },
+    calculate_best_payment: {
+      method: "POST",
+      url: `${publicBaseUrl}/tools/best-payment`,
+      param: {
+        merchant: "%(merchant)s",
+        amount: "%(amount)i",
+        category: "%(category)s",
+        objective: "%(objective)s",
+        user_id: "%(user_id)s",
+      },
+      headers,
+    },
+    get_reward_balance: {
+      method: "POST",
+      url: `${publicBaseUrl}/tools/reward-balance`,
+      param: { user_id: "%(user_id)s", card_name: "%(card_name)s" },
+      headers,
+    },
+    calculate_reward_value: {
+      method: "POST",
+      url: `${publicBaseUrl}/tools/reward-value`,
+      param: { card_name: "%(card_name)s", amount: "%(amount)i", points: "%(points)i" },
+      headers,
+    },
+    plan_conversation: {
+      method: "POST",
+      url: `${publicBaseUrl}/tools/plan-conversation`,
+      param: { utterance: "%(utterance)s", user_id: "%(user_id)s" },
+      headers,
+    },
+    search_travel: {
+      method: "POST",
+      url: `${publicBaseUrl}/tools/search-travel`,
+      param: { kind: "%(kind)s", city: "%(city)s", route: "%(route)s", user_id: "%(user_id)s" },
+      headers,
+    },
+    search_cabs: {
+      method: "POST",
+      url: `${publicBaseUrl}/tools/search-cabs`,
+      param: { user_id: "%(user_id)s" },
+      headers,
+    },
+    compare_friend_cards: {
+      method: "POST",
+      url: `${publicBaseUrl}/tools/friend-compare`,
+      param: { user_id: "%(user_id)s", amount: "%(amount)i", category: "%(category)s" },
+      headers,
+    },
+    request_approval: {
+      method: "POST",
+      url: `${publicBaseUrl}/tools/request-approval`,
+      param: {
+        user_id: "%(user_id)s",
+        merchant: "%(merchant)s",
+        amount: "%(amount)i",
+        category: "%(category)s",
       },
       headers,
     },
@@ -445,7 +694,7 @@ export function buildAgentPayload({ publicBaseUrl, toolSecret }) {
               llm_config: {
                 provider: "bedrock",
                 model: "bedrock/gpt-5.6-luna",
-                max_tokens: 180,
+                max_tokens: 260,
                 temperature: 1,
                 reasoning_effort: "none",
               },

@@ -2,9 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { catalog, getProduct, publicProduct } from "./catalogue.js";
+import { ensureParentDir, runtimeDataDir } from "./paths.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const walletPath = path.join(__dirname, "../data/wallet.json");
+const walletPath = path.join(runtimeDataDir, "wallet.json");
 
 function now() {
   return new Date().toISOString();
@@ -72,6 +72,8 @@ function hydrate(user) {
   if (!user.bookings) user.bookings = [];
   if (!user.activity) user.activity = [];
   if (!user.last_conversation) user.last_conversation = "";
+  if (!user.offer_usage) user.offer_usage = {};
+  if (!user.reward_balances) user.reward_balances = {};
   return user;
 }
 
@@ -94,6 +96,7 @@ function readStore() {
 }
 
 function writeStore(store) {
+  ensureParentDir(walletPath);
   fs.writeFileSync(walletPath, JSON.stringify(store, null, 2));
 }
 
@@ -208,6 +211,10 @@ export function getWalletView(userId) {
 }
 
 export function getActiveProducts(userId) {
+  const friend = catalog.intel?.friend;
+  if (friend && userId === friend.user_id) {
+    return (friend.cards || []).map((cardId) => getProduct(cardId)).filter(Boolean);
+  }
   const user = getUser(userId) || getUser("demo");
   return user.cards
     .filter((card) => card.active !== false)

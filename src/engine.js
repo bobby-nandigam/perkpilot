@@ -1,9 +1,13 @@
-import { catalog, normalize, resolveCard, resolveMerchant } from "./catalogue.js";
+import { catalog, normalize, publicProduct, resolveCard, resolveMerchant } from "./catalogue.js";
 import { conversationContext } from "./calls.js";
+import { checkOfferEligibility } from "./eligibility.js";
+import { enrichOffer, offerValue } from "./offers.js";
+import { calculateRewardValue, getRewardBalance } from "./rewards.js";
 import { getActiveProducts, getWalletView } from "./wallet.js";
 
 const DEFAULT_USER_ID = process.env.DEMO_USER_ID || "demo";
 const DEFAULT_LAPTOP_AMOUNT = 80000;
+const OBJECTIVES = new Set(["lowest_payable", "max_cashback", "max_rewards", "travel", "overall"]);
 
 function money(value) {
   return Math.round(Number(value) || 0);
@@ -55,19 +59,26 @@ function cashbackValue(card, merchant, amount) {
   };
 }
 
-function matchingOffers(cardId, merchantId, amount) {
-  return catalog.offers.filter((offer) => {
-    if (offer.card_id !== cardId) return false;
-    if (merchantId && offer.merchant_id !== merchantId) return false;
-    if (amount < (offer.min_transaction_inr || 0)) return false;
-    return true;
-  });
-}
-
-function offerValue(offer, amount) {
-  const raw = (amount * (offer.discount_percent || 0)) / 100;
-  const capped = offer.max_discount_inr ? Math.min(raw, offer.max_discount_inr) : raw;
-  return money(capped);
+function matchingOffers(cardId, merchantId, amount, userId, category) {
+  return catalog.offers
+    .map((offer) => enrichOffer(offer))
+    .filter((offer) => offer.card_id === cardId && (!merchantId || offer.merchant_id === merchantId))
+    .filter((offer) => !(String(category || "").toLowerCase() === "hotel" && /flight/i.test(offer.terms || "")))
+    .map((offer) => {
+      const eligibility = checkOfferEligibility({
+        offer_id: offer.offer_id,
+        card_id: cardId,
+        merchant: merchantId,
+        amount,
+        user_id: userId,
+      });
+      return {
+        ...offer,
+        eligible: eligibility.eligible,
+        eligibility_reasons: eligibility.reasons,
+        savings_inr: eligibility.eligible ? offerValue(offer, amount) : 0,
+      };
+    });
 }
 
 function catalogueMerchants(resolvedMerchant, category) {
@@ -92,9 +103,27 @@ function selectedProducts({ cards, user_id }) {
   return owned.length ? owned : requestedCards;
 }
 
+function resolveObjective(objective, userId) {
+  const requested = String(objective || "").toLowerCase().replace(/\s+/g, "_");
+  if (OBJECTIVES.has(requested)) return requested;
+  const preference = getWalletView(userId || DEFAULT_USER_ID).preference;
+  if (preference === "cashback") return "max_cashback";
+  if (preference === "rewards") return "max_rewards";
+  if (preference === "travel") return "travel";
+  if (preference === "lowest_payable") return "lowest_payable";
+  return "overall";
+}
+
+function merchantFee(merchant, amount) {
+  if (merchant?.booking_fee_inr) return money(merchant.booking_fee_inr);
+  if (merchant?.category === "travel" && amount >= 5000) return 0;
+  return 0;
+}
+
 export function getUserWallet({ user_id } = {}) {
   const view = getWalletView(user_id || DEFAULT_USER_ID);
   const context = conversationContext(view.user_id);
+  const rewards = getRewardBalance({ user_id: view.user_id });
   return {
     user_id: view.user_id,
     name: view.name || "Guest",
@@ -112,12 +141,14 @@ export function getUserWallet({ user_id } = {}) {
         last4: card.last4 || null,
         identification: card.identification,
         verification: card.verification,
+        lounge: card.product?.lounge || null,
       })),
+    reward_balances: rewards.balances,
     note: "PerkPilot never stores card numbers, CVV, PIN or OTP. If the customer wants to add a card, guide them to the Add card screen in the app. Continue in last_language unless the caller clearly switches.",
   };
 }
 
-export function getCardBenefits({ card_name, card_id, user_id } = {}) {
+export function getCardDetails({ card_name, card_id, user_id } = {}) {
   const card = resolveCard(card_id || card_name);
   if (!card) {
     const wallet = getUserWallet({ user_id });
@@ -127,15 +158,31 @@ export function getCardBenefits({ card_name, card_id, user_id } = {}) {
       wallet_cards: wallet.cards,
     };
   }
+  const product = publicProduct(card);
+  const owned = getActiveProducts(user_id || DEFAULT_USER_ID).some((item) => item.card_id === card.card_id);
   return {
     found: true,
-    card_id: card.card_id,
-    bank: card.bank,
-    name: card.name,
-    network: card.network,
-    type: card.type,
-    annual_fee_inr: card.annual_fee_inr,
-    benefits: card.benefits,
+    in_wallet: owned,
+    ...product,
+  };
+}
+
+export function getCardBenefits({ card_name, card_id, user_id } = {}) {
+  const details = getCardDetails({ card_name, card_id, user_id });
+  if (!details.found) return details;
+  return {
+    found: true,
+    card_id: details.card_id,
+    bank: details.bank,
+    name: details.name,
+    network: details.network,
+    type: details.type,
+    annual_fee_inr: details.annual_fee_inr,
+    benefits: details.benefits,
+    lounge: details.lounge,
+    reward_program: details.reward_program,
+    redemption: details.redemption,
+    fees: details.fees,
   };
 }
 
@@ -149,14 +196,22 @@ export function searchOffers({ merchant, category, amount, card_name, user_id } 
 
   const merchants = catalogueMerchants(resolvedMerchant, category);
   const results = [];
+  const rejected = [];
 
   for (const card of cards) {
     for (const shop of merchants) {
-      const price = money(amount) || shop.laptop_price_inr;
-      const offers = matchingOffers(card.card_id, shop.merchant_id, price).map((offer) => ({
-        ...offer,
-        savings_inr: offerValue(offer, price),
-      }));
+      const price = money(amount) || shop.laptop_price_inr || spend;
+      const offers = matchingOffers(card.card_id, shop.merchant_id, price, user_id || wallet.user_id, category);
+      const eligible = offers.filter((offer) => offer.eligible);
+      const ineligible = offers.filter((offer) => !offer.eligible);
+      rejected.push(
+        ...ineligible.map((offer) => ({
+          offer_id: offer.offer_id,
+          card_id: card.card_id,
+          merchant: shop.name,
+          reasons: offer.eligibility_reasons,
+        }))
+      );
       const rewards = rewardValue(card, price);
       const cashback = cashbackValue(card, shop, price);
       results.push({
@@ -165,7 +220,7 @@ export function searchOffers({ merchant, category, amount, card_name, user_id } 
         merchant: shop.name,
         merchant_id: shop.merchant_id,
         listed_price_inr: price,
-        offers,
+        offers: eligible,
         rewards,
         cashback,
       });
@@ -179,13 +234,14 @@ export function searchOffers({ merchant, category, amount, card_name, user_id } 
       amount_inr: spend,
     },
     results,
+    rejected_offers: rejected.slice(0, 12),
     verified_only: true,
   };
 }
 
-function scoreOption(card, merchant, amount) {
+function scoreOption(card, merchant, amount, userId, category) {
   const price = money(amount) || merchant.laptop_price_inr;
-  const offers = matchingOffers(card.card_id, merchant.merchant_id, price);
+  const offers = matchingOffers(card.card_id, merchant.merchant_id, price, userId, category).filter((offer) => offer.eligible);
   const instant = offers
     .filter((offer) => offer.discount_type === "instant")
     .reduce((sum, offer) => sum + offerValue(offer, price), 0);
@@ -194,7 +250,10 @@ function scoreOption(card, merchant, amount) {
     .reduce((sum, offer) => sum + offerValue(offer, price), 0);
   const cashback = Math.max(cashbackOffer, cashbackValue(card, merchant, price).value_inr);
   const rewards = rewardValue(card, price - instant);
-  const netValue = instant + cashback + rewards.value_inr;
+  const fees = merchantFee(merchant, price) + offers.reduce((sum, offer) => sum + (Number(offer.fee_inr) || 0), 0);
+  const travelBonus = /lounge|travel|mile/i.test((card.benefits || []).join(" ")) ? 400 : 0;
+  const netValue = instant + cashback + rewards.value_inr - fees;
+  const payableNow = price - instant + fees;
   return {
     card_id: card.card_id,
     card_name: card.name,
@@ -206,39 +265,94 @@ function scoreOption(card, merchant, amount) {
     cashback_inr: cashback,
     reward_value_inr: rewards.value_inr,
     reward_label: rewards.label,
+    fees_inr: fees,
+    travel_score: travelBonus,
     net_value_inr: netValue,
+    payable_now_inr: payableNow,
     effective_cost_inr: price - netValue,
     applied_offers: offers.map((offer) => offer.terms),
+    rejected_offers: matchingOffers(card.card_id, merchant.merchant_id, price, userId, category)
+      .filter((offer) => !offer.eligible)
+      .map((offer) => ({ offer_id: offer.offer_id, reasons: offer.eligibility_reasons })),
+    explanation: [
+      instant ? `Instant discount ₹${instant.toLocaleString("en-IN")}` : null,
+      cashback ? `Cashback ₹${cashback.toLocaleString("en-IN")}` : null,
+      rewards.value_inr ? `Reward value ₹${rewards.value_inr.toLocaleString("en-IN")}` : null,
+      fees ? `Fees ₹${fees.toLocaleString("en-IN")}` : null,
+    ].filter(Boolean),
   };
 }
 
-export function compareCards({ merchant, amount, category, cards, user_id } = {}) {
+function rankOptions(options, objective) {
+  const ranked = [...options];
+  ranked.sort((a, b) => {
+    if (objective === "max_cashback") return b.cashback_inr - a.cashback_inr || a.effective_cost_inr - b.effective_cost_inr;
+    if (objective === "max_rewards") return b.reward_value_inr - a.reward_value_inr || a.effective_cost_inr - b.effective_cost_inr;
+    if (objective === "travel") return b.travel_score - a.travel_score || a.effective_cost_inr - b.effective_cost_inr;
+    if (objective === "overall") return b.net_value_inr - a.net_value_inr || a.effective_cost_inr - b.effective_cost_inr;
+    return a.payable_now_inr - b.payable_now_inr || a.effective_cost_inr - b.effective_cost_inr || b.net_value_inr - a.net_value_inr;
+  });
+  return ranked;
+}
+
+export function compareCards({ merchant, amount, category, cards, user_id, objective } = {}) {
   const selectedCards = selectedProducts({ cards, user_id });
   const resolvedMerchant = resolveMerchant(merchant);
   const merchants = catalogueMerchants(resolvedMerchant, category);
   const spendHint = money(amount);
+  const goal = resolveObjective(objective, user_id);
+  const owner = user_id || DEFAULT_USER_ID;
 
   const options = [];
   for (const card of selectedCards) {
     for (const shop of merchants) {
-      options.push(scoreOption(card, shop, spendHint || shop.laptop_price_inr));
+      options.push(scoreOption(card, shop, spendHint || shop.laptop_price_inr, owner, category));
     }
   }
 
-  options.sort((a, b) => a.effective_cost_inr - b.effective_cost_inr || b.net_value_inr - a.net_value_inr);
-  const winner = options[0];
-  const runnerUp = options[1] || null;
+  const ranking = rankOptions(options, goal);
+  const winner = ranking[0];
+  const runnerUp = ranking[1] || null;
+  const objectiveLabel = {
+    lowest_payable: "lowest immediate payable amount",
+    max_cashback: "maximum cashback",
+    max_rewards: "maximum reward value",
+    travel: "best travel benefits",
+    overall: "best overall value after discounts, cashback, rewards and fees",
+  }[goal];
 
   return {
     category: category || "laptop",
-    objective: "lowest effective cost after verified discounts, cashback and reward value",
+    objective: goal,
+    objective_label: objectiveLabel,
     winner,
     runner_up: runnerUp,
-    ranking: options,
+    ranking,
     spoken_recommendation: winner
-      ? `Use ${winner.card_name} at ${winner.merchant}. The laptop is ₹${winner.listed_price_inr.toLocaleString("en-IN")}, you get about ₹${winner.net_value_inr.toLocaleString("en-IN")} back, so the effective cost is ₹${winner.effective_cost_inr.toLocaleString("en-IN")}.`
+      ? `Use ${winner.card_name} at ${winner.merchant}. The listed price is ₹${winner.listed_price_inr.toLocaleString("en-IN")}, you get about ₹${winner.net_value_inr.toLocaleString("en-IN")} back, so the effective cost is ₹${winner.effective_cost_inr.toLocaleString("en-IN")}.`
       : "I could not compare cards because this wallet has no active cards yet. Ask the customer to add a card in PerkPilot.",
-    disclaimer: "Confirm the offer at checkout. Bank terms, caps and eligibility can change during the day.",
+    disclaimer: "Confirm the offer at checkout. Bank terms, caps and eligibility can change during the day. Unverified offers are never treated as guaranteed savings.",
+  };
+}
+
+export function calculateBestPayment(payload = {}) {
+  const comparison = compareCards(payload);
+  const winner = comparison.winner;
+  return {
+    ...comparison,
+    best_payment: winner
+      ? {
+          card_id: winner.card_id,
+          card_name: winner.card_name,
+          merchant: winner.merchant,
+          payable_now_inr: winner.payable_now_inr,
+          effective_cost_inr: winner.effective_cost_inr,
+          net_value_inr: winner.net_value_inr,
+          fees_inr: winner.fees_inr,
+          why: winner.explanation,
+        }
+      : null,
+    reward_preview: winner ? calculateRewardValue({ card_id: winner.card_id, amount: winner.listed_price_inr }) : null,
   };
 }
 
@@ -254,3 +368,5 @@ export function runLaptopDemo() {
   });
   return { wallet, benefits, offers, comparison };
 }
+
+export { checkOfferEligibility, getRewardBalance, calculateRewardValue };

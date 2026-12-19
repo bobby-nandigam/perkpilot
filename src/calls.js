@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { detectLanguageFromTranscript, resolveAgentLanguage } from "./language.js";
+import { ensureParentDir, runtimeDataDir } from "./paths.js";
 import {
   findUserByPhone,
   getUser,
@@ -9,8 +10,7 @@ import {
   upsertTalk,
 } from "./wallet.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const callsPath = path.join(__dirname, "../data/calls.json");
+const callsPath = path.join(runtimeDataDir, "calls.json");
 const TERMINAL = new Set([
   "completed",
   "no-answer",
@@ -48,6 +48,7 @@ function readStore() {
 }
 
 function writeStore(store) {
+  ensureParentDir(callsPath);
   fs.writeFileSync(callsPath, JSON.stringify(store, null, 2));
 }
 

@@ -1,15 +1,28 @@
 import { catalog, getProduct } from "./catalogue.js";
 import { compareCards } from "./engine.js";
+import { checkOfferEligibility } from "./eligibility.js";
+import { enrichOffer } from "./offers.js";
+import { getRewardBalance } from "./rewards.js";
 import { getWalletView } from "./wallet.js";
 
 function merchantName(merchantId) {
   return catalog.merchants.find((item) => item.merchant_id === merchantId)?.name || merchantId;
 }
 
-function decorateOffer(offer) {
+function decorateOffer(offer, userId) {
+  const enriched = enrichOffer(offer);
   const product = getProduct(offer.card_id);
   const merchant = merchantName(offer.merchant_id);
   const merchantRow = catalog.merchants.find((item) => item.merchant_id === offer.merchant_id);
+  const eligibility = userId
+    ? checkOfferEligibility({
+        offer_id: offer.offer_id,
+        card_id: offer.card_id,
+        merchant: offer.merchant_id,
+        amount: offer.min_transaction_inr || 0,
+        user_id: userId,
+      })
+    : null;
   return {
     id: offer.offer_id,
     offer_id: offer.offer_id,
@@ -27,9 +40,18 @@ function decorateOffer(offer) {
     logo: merchantRow?.logo || offer.logo || `/media/merchant/${offer.merchant_id}`,
     image: merchantRow?.image || `/media/merchant/${offer.merchant_id}/cover`,
     bank_logo: product?.logo || offer.bank_logo || "",
-    source_url: offer.source_url || merchantRow?.website || "",
-    verified: Boolean(offer.verified),
+    source_url: enriched.verification_source,
+    verified: Boolean(enriched.independently_verified),
     discount_type: offer.discount_type,
+    discount_percent: enriched.discount_percent,
+    max_discount_inr: enriched.max_discount_inr,
+    min_transaction_inr: enriched.min_transaction_inr,
+    last_verified: enriched.last_verified,
+    source_confidence: enriched.source_confidence,
+    status: enriched.status,
+    expired: enriched.expired,
+    eligible: eligibility ? eligibility.eligible : Boolean(offer.verified) && !enriched.expired,
+    eligibility_reasons: eligibility?.reasons || [],
   };
 }
 
@@ -38,7 +60,7 @@ export function listOffers({ user_id, q = "", cat = "all", savedOnly = false } =
   const owned = new Set((wallet?.cards || []).filter((card) => card.active).map((card) => card.product_id));
   const saved = new Set(wallet?.saved_offers || []);
   const needle = String(q || "").toLowerCase();
-  let offers = catalog.offers.map(decorateOffer);
+  let offers = catalog.offers.map((offer) => decorateOffer(offer, user_id));
   if (user_id) offers = offers.filter((offer) => owned.has(offer.card_id));
   if (cat && cat !== "all") offers = offers.filter((offer) => offer.cat === cat);
   if (savedOnly) offers = offers.filter((offer) => saved.has(offer.id));
@@ -229,6 +251,7 @@ export function insightsView(userId) {
   const comparison = wallet.cards.length
     ? compareCards({ user_id: userId, category: "laptop", amount: 80000 })
     : null;
+  const rewards = getRewardBalance({ user_id: userId });
   const laptopSave = comparison?.winner
     ? Math.max(0, (comparison.ranking.at(-1)?.effective_cost_inr || 80000) - comparison.winner.effective_cost_inr)
     : 0;
@@ -244,5 +267,6 @@ export function insightsView(userId) {
     tip: comparison?.spoken_recommendation || "Add a card so Perky can compare effective cost across your wallet.",
     laptop_save: laptopSave,
     winner: comparison?.winner || null,
+    rewards,
   };
 }
