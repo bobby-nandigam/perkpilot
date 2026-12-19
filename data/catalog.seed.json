@@ -1,0 +1,542 @@
+{
+  "users": {
+    "demo": {
+      "user_id": "demo",
+      "name": "Rahul Sharma",
+      "city": "Bengaluru",
+      "cards": ["hdfc-regalia", "icici-amazon-pay"]
+    }
+  },
+  "banks": [
+    { "bank_id": "hdfc", "name": "HDFC Bank", "short": "HDFC", "theme": ["#0b1f4d", "#1f5fbf"] },
+    { "bank_id": "icici", "name": "ICICI Bank", "short": "ICICI", "theme": ["#6b1d12", "#d3542a"] },
+    { "bank_id": "sbi", "name": "SBI Card", "short": "SBI", "theme": ["#0c3b4c", "#1f8a9a"] },
+    { "bank_id": "axis", "name": "Axis Bank", "short": "Axis", "theme": ["#4a1028", "#b4234a"] },
+    { "bank_id": "amex", "name": "American Express", "short": "Amex", "theme": ["#1c2430", "#6f8aa8"] },
+    { "bank_id": "kotak", "name": "Kotak Mahindra", "short": "Kotak", "theme": ["#5a0d12", "#d7263d"] },
+    { "bank_id": "idfc", "name": "IDFC FIRST Bank", "short": "IDFC", "theme": ["#3b1d08", "#c47a2c"] },
+    { "bank_id": "yes", "name": "YES Bank", "short": "YES", "theme": ["#0d2748", "#2f6fad"] }
+  ],
+  "cards": {
+    "hdfc-regalia": {
+      "card_id": "hdfc-regalia",
+      "bank_id": "hdfc",
+      "bank": "HDFC Bank",
+      "name": "HDFC Regalia",
+      "network": "Visa",
+      "type": "credit",
+      "aliases": ["hdfc regalia", "regalia", "hdfc"],
+      "annual_fee_inr": 2500,
+      "benefits": [
+        "4 reward points per ₹150 on most spends",
+        "1 reward point ≈ ₹0.50 when redeemed",
+        "Complimentary domestic and international lounge access",
+        "10% instant discount at Croma on spends of ₹10,000 or more, capped at ₹1,500"
+      ],
+      "reward_rule": { "points_per_150": 4, "point_value_inr": 0.5 }
+    },
+    "hdfc-regalia-gold": {
+      "card_id": "hdfc-regalia-gold",
+      "bank_id": "hdfc",
+      "bank": "HDFC Bank",
+      "name": "HDFC Regalia Gold",
+      "network": "Visa",
+      "type": "credit",
+      "aliases": ["hdfc regalia gold", "regalia gold"],
+      "annual_fee_inr": 2500,
+      "benefits": [
+        "4 reward points per ₹150 on eligible retail spends",
+        "Milestone rewards on annual spends",
+        "Complimentary lounge access",
+        "Dining and travel privileges"
+      ],
+      "reward_rule": { "points_per_150": 4, "point_value_inr": 0.5 }
+    },
+    "hdfc-infinia": {
+      "card_id": "hdfc-infinia",
+      "bank_id": "hdfc",
+      "bank": "HDFC Bank",
+      "name": "HDFC Infinia",
+      "network": "Visa",
+      "type": "credit",
+      "aliases": ["hdfc infinia", "infinia"],
+      "annual_fee_inr": 12500,
+      "benefits": [
+        "5 reward points per ₹150 on eligible spends",
+        "High-value reward redemption",
+        "Unlimited lounge access for primary cardholder",
+        "Premium travel and golf privileges"
+      ],
+      "reward_rule": { "points_per_150": 5, "point_value_inr": 1 }
+    },
+    "hdfc-millennia": {
+      "card_id": "hdfc-millennia",
+      "bank_id": "hdfc",
+      "bank": "HDFC Bank",
+      "name": "HDFC Millennia",
+      "network": "Visa",
+      "type": "credit",
+      "aliases": ["hdfc millennia", "millennia"],
+      "annual_fee_inr": 1000,
+      "benefits": [
+        "5% cashback on Amazon, Flipkart and other partner spends",
+        "1% cashback on other spends",
+        "Cashback credited as statement value"
+      ],
+      "cashback": {
+        "default_percent": 1,
+        "merchant_percent": { "amazon": 5, "flipkart": 5 },
+        "cap_inr": 1000
+      }
+    },
+    "hdfc-debit": {
+      "card_id": "hdfc-debit",
+      "bank_id": "hdfc",
+      "bank": "HDFC Bank",
+      "name": "HDFC Debit Card",
+      "network": "Visa",
+      "type": "debit",
+      "aliases": ["hdfc debit", "hdfc debit card"],
+      "annual_fee_inr": 0,
+      "benefits": [
+        "Direct debit from the linked savings account",
+        "Select merchant offers during bank campaigns",
+        "Lower reward earning than premium credit cards"
+      ],
+      "cashback": { "default_percent": 0.25 }
+    },
+    "icici-amazon-pay": {
+      "card_id": "icici-amazon-pay",
+      "bank_id": "icici",
+      "bank": "ICICI Bank",
+      "name": "ICICI Amazon Pay",
+      "network": "Visa",
+      "type": "credit",
+      "aliases": ["icici amazon pay", "amazon pay", "amazon pay icici", "icici"],
+      "annual_fee_inr": 0,
+      "benefits": [
+        "5% cashback on Amazon.in for Prime members",
+        "1% cashback on other spends",
+        "Cashback is credited as Amazon Pay balance"
+      ],
+      "cashback": {
+        "amazon_percent": 5,
+        "amazon_cap_inr": 4000,
+        "other_percent": 1,
+        "default_percent": 1,
+        "merchant_percent": { "amazon": 5 },
+        "cap_inr": 4000,
+        "cap_merchant_id": "amazon"
+      }
+    },
+    "icici-coral": {
+      "card_id": "icici-coral",
+      "bank_id": "icici",
+      "bank": "ICICI Bank",
+      "name": "ICICI Coral",
+      "network": "Visa",
+      "type": "credit",
+      "aliases": ["icici coral", "coral"],
+      "annual_fee_inr": 500,
+      "benefits": [
+        "2 reward points per ₹100 on eligible spends",
+        "Railway lounge access",
+        "Fuel surcharge waiver"
+      ],
+      "reward_rule": { "points_per_150": 3, "point_value_inr": 0.25 }
+    },
+    "icici-sapphiro": {
+      "card_id": "icici-sapphiro",
+      "bank_id": "icici",
+      "bank": "ICICI Bank",
+      "name": "ICICI Sapphiro",
+      "network": "Visa",
+      "type": "credit",
+      "aliases": ["icici sapphiro", "sapphiro"],
+      "annual_fee_inr": 3500,
+      "benefits": [
+        "Accelerated rewards on dining and entertainment",
+        "Domestic lounge access",
+        "Movie and travel privileges"
+      ],
+      "reward_rule": { "points_per_150": 4, "point_value_inr": 0.4 }
+    },
+    "icici-debit": {
+      "card_id": "icici-debit",
+      "bank_id": "icici",
+      "bank": "ICICI Bank",
+      "name": "ICICI Debit Card",
+      "network": "Visa",
+      "type": "debit",
+      "aliases": ["icici debit", "icici debit card"],
+      "annual_fee_inr": 0,
+      "benefits": [
+        "Spends debit the linked ICICI account",
+        "Occasional merchant cashback campaigns"
+      ],
+      "cashback": { "default_percent": 0.25 }
+    },
+    "sbi-simplyclick": {
+      "card_id": "sbi-simplyclick",
+      "bank_id": "sbi",
+      "bank": "SBI Card",
+      "name": "SBI SimplyCLICK",
+      "network": "Visa",
+      "type": "credit",
+      "aliases": ["sbi simplyclick", "simplyclick", "simply click"],
+      "annual_fee_inr": 499,
+      "benefits": [
+        "10x rewards on partner online merchants",
+        "5x rewards on other online spends",
+        "Annual fee reversal on spends"
+      ],
+      "reward_rule": { "points_per_150": 5, "point_value_inr": 0.25 }
+    },
+    "sbi-elite": {
+      "card_id": "sbi-elite",
+      "bank_id": "sbi",
+      "bank": "SBI Card",
+      "name": "SBI Elite",
+      "network": "Visa",
+      "type": "credit",
+      "aliases": ["sbi elite", "elite sbi", "sbi card elite"],
+      "annual_fee_inr": 4999,
+      "benefits": [
+        "Accelerated rewards on dining, grocery and departmental stores",
+        "Complimentary lounge access",
+        "Milestone e-vouchers"
+      ],
+      "reward_rule": { "points_per_150": 4, "point_value_inr": 0.5 }
+    },
+    "sbi-prime": {
+      "card_id": "sbi-prime",
+      "bank_id": "sbi",
+      "bank": "SBI Card",
+      "name": "SBI Prime",
+      "network": "Visa",
+      "type": "credit",
+      "aliases": ["sbi prime", "prime sbi"],
+      "annual_fee_inr": 2999,
+      "benefits": [
+        "Accelerated rewards on dining and grocery",
+        "Lounge access",
+        "Welcome and renewal benefits"
+      ],
+      "reward_rule": { "points_per_150": 4, "point_value_inr": 0.4 }
+    },
+    "sbi-global-debit": {
+      "card_id": "sbi-global-debit",
+      "bank_id": "sbi",
+      "bank": "State Bank of India",
+      "name": "SBI Global Debit",
+      "network": "Mastercard",
+      "type": "debit",
+      "aliases": ["sbi global debit", "sbi debit", "sbi global"],
+      "annual_fee_inr": 0,
+      "benefits": [
+        "Internationally enabled debit card",
+        "Linked to the SBI savings account",
+        "Limited reward earning compared with credit cards"
+      ],
+      "cashback": { "default_percent": 0.2 }
+    },
+    "axis-ace": {
+      "card_id": "axis-ace",
+      "bank_id": "axis",
+      "bank": "Axis Bank",
+      "name": "Axis ACE",
+      "network": "Visa",
+      "type": "credit",
+      "aliases": ["axis ace", "ace card", "axis"],
+      "annual_fee_inr": 499,
+      "benefits": [
+        "5% cashback on bill payments via Google Pay",
+        "4% cashback on Swiggy, Zomato and Ola",
+        "1.5% cashback on other spends"
+      ],
+      "cashback": { "default_percent": 1.5 }
+    },
+    "axis-magnus": {
+      "card_id": "axis-magnus",
+      "bank_id": "axis",
+      "bank": "Axis Bank",
+      "name": "Axis Magnus",
+      "network": "Mastercard",
+      "type": "credit",
+      "aliases": ["axis magnus", "magnus"],
+      "annual_fee_inr": 12500,
+      "benefits": [
+        "High travel reward earning",
+        "Airport lounge access",
+        "Milestone rewards on large annual spends"
+      ],
+      "reward_rule": { "points_per_150": 12, "point_value_inr": 0.2 }
+    },
+    "axis-flipkart": {
+      "card_id": "axis-flipkart",
+      "bank_id": "axis",
+      "bank": "Axis Bank",
+      "name": "Axis Flipkart",
+      "network": "Visa",
+      "type": "credit",
+      "aliases": ["axis flipkart", "flipkart axis"],
+      "annual_fee_inr": 500,
+      "benefits": [
+        "5% cashback on Flipkart",
+        "4% cashback on preferred partners",
+        "1% cashback on other spends"
+      ],
+      "cashback": {
+        "default_percent": 1,
+        "merchant_percent": { "flipkart": 5 }
+      }
+    },
+    "axis-debit": {
+      "card_id": "axis-debit",
+      "bank_id": "axis",
+      "bank": "Axis Bank",
+      "name": "Axis Debit Card",
+      "network": "Visa",
+      "type": "debit",
+      "aliases": ["axis debit", "axis debit card"],
+      "annual_fee_inr": 0,
+      "benefits": [
+        "Debit spends from the Axis savings account",
+        "Select campaign offers"
+      ],
+      "cashback": { "default_percent": 0.25 }
+    },
+    "amex-mrcc": {
+      "card_id": "amex-mrcc",
+      "bank_id": "amex",
+      "bank": "American Express",
+      "name": "Amex Membership Rewards",
+      "network": "Amex",
+      "type": "credit",
+      "aliases": ["amex mrcc", "membership rewards", "amex membership", "american express"],
+      "annual_fee_inr": 4500,
+      "benefits": [
+        "Membership Rewards points on eligible spends",
+        "Monthly spend milestones",
+        "Transfer partners for travel"
+      ],
+      "reward_rule": { "points_per_150": 3, "point_value_inr": 0.5 }
+    },
+    "amex-platinum-travel": {
+      "card_id": "amex-platinum-travel",
+      "bank_id": "amex",
+      "bank": "American Express",
+      "name": "Amex Platinum Travel",
+      "network": "Amex",
+      "type": "credit",
+      "aliases": ["amex platinum travel", "platinum travel"],
+      "annual_fee_inr": 5000,
+      "benefits": [
+        "Travel-focused Membership Rewards",
+        "Milestone Taj vouchers",
+        "Lounge access"
+      ],
+      "reward_rule": { "points_per_150": 4, "point_value_inr": 0.5 }
+    },
+    "kotak-league": {
+      "card_id": "kotak-league",
+      "bank_id": "kotak",
+      "bank": "Kotak Mahindra",
+      "name": "Kotak League Platinum",
+      "network": "Visa",
+      "type": "credit",
+      "aliases": ["kotak league", "league platinum", "kotak"],
+      "annual_fee_inr": 0,
+      "benefits": [
+        "4 reward points per ₹150 on eligible spends",
+        "Fuel surcharge waiver",
+        "Milestone benefits"
+      ],
+      "reward_rule": { "points_per_150": 4, "point_value_inr": 0.25 }
+    },
+    "kotak-debit": {
+      "card_id": "kotak-debit",
+      "bank_id": "kotak",
+      "bank": "Kotak Mahindra",
+      "name": "Kotak Debit Card",
+      "network": "Visa",
+      "type": "debit",
+      "aliases": ["kotak debit", "kotak 811 debit"],
+      "annual_fee_inr": 0,
+      "benefits": [
+        "Spends debit the Kotak account",
+        "Campaign cashback on select merchants"
+      ],
+      "cashback": { "default_percent": 0.2 }
+    },
+    "idfc-first-select": {
+      "card_id": "idfc-first-select",
+      "bank_id": "idfc",
+      "bank": "IDFC FIRST Bank",
+      "name": "IDFC FIRST Select",
+      "network": "Visa",
+      "type": "credit",
+      "aliases": ["idfc first select", "idfc select", "idfc first"],
+      "annual_fee_inr": 0,
+      "benefits": [
+        "10x rewards on incremental spends",
+        "Low forex markup",
+        "Complimentary lounge access"
+      ],
+      "reward_rule": { "points_per_150": 6, "point_value_inr": 0.25 }
+    },
+    "yes-first-exclusive": {
+      "card_id": "yes-first-exclusive",
+      "bank_id": "yes",
+      "bank": "YES Bank",
+      "name": "YES First Exclusive",
+      "network": "Visa",
+      "type": "credit",
+      "aliases": ["yes first exclusive", "yes exclusive", "yes bank"],
+      "annual_fee_inr": 2499,
+      "benefits": [
+        "Accelerated rewards on dining and travel",
+        "Lounge access",
+        "Golf privileges"
+      ],
+      "reward_rule": { "points_per_150": 6, "point_value_inr": 0.25 }
+    }
+  },
+  "merchants": [
+    {
+      "merchant_id": "amazon",
+      "name": "Amazon",
+      "aliases": ["amazon", "amazon.in", "amazon india"],
+      "category": "shopping",
+      "laptop_price_inr": 80000
+    },
+    {
+      "merchant_id": "croma",
+      "name": "Croma",
+      "aliases": ["croma", "infiniti retail"],
+      "category": "shopping",
+      "laptop_price_inr": 80000
+    },
+    {
+      "merchant_id": "flipkart",
+      "name": "Flipkart",
+      "aliases": ["flipkart"],
+      "category": "shopping",
+      "laptop_price_inr": 79499
+    },
+    {
+      "merchant_id": "airport-lounge",
+      "name": "Airport lounge",
+      "aliases": ["lounge", "airport lounge"],
+      "category": "travel"
+    },
+    {
+      "merchant_id": "dining",
+      "name": "Dining",
+      "aliases": ["dining", "restaurant", "food"],
+      "category": "food"
+    }
+  ],
+  "offers": [
+    {
+      "offer_id": "icici-amazon-5pct",
+      "bank": "ICICI Bank",
+      "card_id": "icici-amazon-pay",
+      "merchant_id": "amazon",
+      "category": "shopping",
+      "discount_type": "cashback",
+      "discount_percent": 5,
+      "max_discount_inr": 4000,
+      "min_transaction_inr": 0,
+      "terms": "5% Amazon Pay cashback for Prime members, capped at ₹4,000 per statement cycle.",
+      "verified": true,
+      "ends": "This statement cycle"
+    },
+    {
+      "offer_id": "hdfc-croma-10pct",
+      "bank": "HDFC Bank",
+      "card_id": "hdfc-regalia",
+      "merchant_id": "croma",
+      "category": "shopping",
+      "discount_type": "instant",
+      "discount_percent": 10,
+      "max_discount_inr": 1500,
+      "min_transaction_inr": 10000,
+      "terms": "10% instant discount at Croma, minimum ₹10,000, maximum ₹1,500.",
+      "verified": true,
+      "ends": "5 days left",
+      "urgent": true
+    },
+    {
+      "offer_id": "hdfc-regalia-gold-croma",
+      "bank": "HDFC Bank",
+      "card_id": "hdfc-regalia-gold",
+      "merchant_id": "croma",
+      "category": "shopping",
+      "discount_type": "instant",
+      "discount_percent": 10,
+      "max_discount_inr": 1500,
+      "min_transaction_inr": 10000,
+      "terms": "10% instant discount at Croma, minimum ₹10,000, maximum ₹1,500.",
+      "verified": true,
+      "ends": "5 days left"
+    },
+    {
+      "offer_id": "hdfc-millennia-amazon",
+      "bank": "HDFC Bank",
+      "card_id": "hdfc-millennia",
+      "merchant_id": "amazon",
+      "category": "shopping",
+      "discount_type": "cashback",
+      "discount_percent": 5,
+      "max_discount_inr": 1000,
+      "min_transaction_inr": 0,
+      "terms": "5% cashback on Amazon, capped at ₹1,000 per statement cycle.",
+      "verified": true,
+      "ends": "This statement cycle"
+    },
+    {
+      "offer_id": "axis-flipkart-5pct",
+      "bank": "Axis Bank",
+      "card_id": "axis-flipkart",
+      "merchant_id": "flipkart",
+      "category": "shopping",
+      "discount_type": "cashback",
+      "discount_percent": 5,
+      "max_discount_inr": 4000,
+      "min_transaction_inr": 0,
+      "terms": "5% cashback on Flipkart spends.",
+      "verified": true,
+      "ends": "12 days left"
+    },
+    {
+      "offer_id": "hdfc-regalia-lounge",
+      "bank": "HDFC Bank",
+      "card_id": "hdfc-regalia",
+      "merchant_id": "airport-lounge",
+      "category": "travel",
+      "discount_type": "benefit",
+      "discount_percent": 0,
+      "max_discount_inr": 0,
+      "min_transaction_inr": 0,
+      "terms": "Complimentary domestic and international lounge access on this card.",
+      "verified": true,
+      "ends": "Expires 31 Dec",
+      "urgent": true
+    },
+    {
+      "offer_id": "icici-sapphiro-dining",
+      "bank": "ICICI Bank",
+      "card_id": "icici-sapphiro",
+      "merchant_id": "dining",
+      "category": "food",
+      "discount_type": "benefit",
+      "discount_percent": 0,
+      "max_discount_inr": 0,
+      "min_transaction_inr": 0,
+      "terms": "Accelerated rewards on dining and entertainment.",
+      "verified": true,
+      "ends": "Ongoing"
+    }
+  ]
+}

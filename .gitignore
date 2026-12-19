@@ -1,0 +1,10 @@
+node_modules/
+.env
+.tunnel-url
+data/runtime.json
+data/wallet.json
+data/live.json
+data/media/
+data/calls.json
+*.log
+.DS_Store
