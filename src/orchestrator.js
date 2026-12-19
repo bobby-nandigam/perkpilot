@@ -21,48 +21,77 @@ function includesAny(text, words) {
   return words.some((word) => text.includes(word));
 }
 
-export function classifyIntent(utterance = "") {
+const INTENT_PLANS = {
+  unauthorized: { intent: "unauthorized", category: "security", missing: [], tools: [] },
+  add_card: { intent: "add_card", category: "cards", missing: [], tools: ["get_user_wallet"] },
+  wallet: { intent: "wallet", category: "cards", missing: [], tools: ["get_user_wallet"] },
+  friend_compare: { intent: "friend_compare", category: "circle", missing: [], tools: ["get_user_wallet", "compare_friend_cards"] },
+  rewards: { intent: "rewards", category: "rewards", missing: [], tools: ["get_user_wallet", "get_reward_balance", "calculate_reward_value"] },
+  benefits: { intent: "benefits", category: "cards", missing: ["card_name"], tools: ["get_user_wallet", "get_card_details", "get_card_benefits"] },
+  hotel: { intent: "hotel", category: "travel", missing: ["city"], tools: ["get_user_wallet", "search_travel", "calculate_best_payment"] },
+  flight: { intent: "flight", category: "travel", missing: ["route"], tools: ["get_user_wallet", "search_travel", "calculate_best_payment"] },
+  cab: { intent: "cab", category: "mobility", missing: [], tools: ["get_user_wallet", "search_cabs", "calculate_best_payment"] },
+  food: { intent: "food", category: "food", missing: [], tools: ["get_user_wallet", "search_offers", "compare_cards"] },
+  offers: { intent: "offers", category: "offers", missing: [], tools: ["get_user_wallet", "search_offers", "check_offer_eligibility"] },
+  purchase: {
+    intent: "purchase",
+    category: "shopping",
+    missing: [],
+    tools: ["get_user_wallet", "get_card_benefits", "search_offers", "check_offer_eligibility", "compare_cards", "calculate_best_payment"],
+  },
+};
+
+export function classifyIntent(utterance = "", hint = "") {
   const text = String(utterance || "").toLowerCase();
-  if (includesAny(text, ["cvv", "pin", "otp", "password", "card number", "full card"])) {
-    return { intent: "unauthorized", category: "security", missing: [], tools: [] };
+  const hintedKey = String(hint || "").toLowerCase() === "shop" ? "purchase" : String(hint || "").toLowerCase();
+  const hinted = INTENT_PLANS[hintedKey];
+  if (includesAny(text, ["cvv", "pin", "otp", "password", "card number", "full card", "सीवीवी", "पिन", "ओटीपी"])) {
+    return { ...INTENT_PLANS.unauthorized };
   }
-  if (includesAny(text, ["add my", "add a card", "scan", "new card", "link card"])) {
-    return { intent: "add_card", category: "cards", missing: [], tools: ["get_user_wallet"] };
+  if (includesAny(text, ["add my", "add a card", "scan", "new card", "link card", "कार्ड जोड़", "नया कार्ड", "card add", "card jod"])) {
+    return { ...INTENT_PLANS.add_card };
   }
-  if (includesAny(text, ["which cards", "what cards", "wallet", "connected"])) {
-    return { intent: "wallet", category: "cards", missing: [], tools: ["get_user_wallet"] };
+  if (includesAny(text, ["which cards", "what cards", "wallet", "connected", "कौन से कार्ड", "कार्ड जुड़े", "मेरे कार्ड", "kaun se card", "mere card"])) {
+    return { ...INTENT_PLANS.wallet };
   }
-  if (includesAny(text, ["friend", "priya", "family card", "shared"])) {
-    return { intent: "friend_compare", category: "circle", missing: [], tools: ["get_user_wallet", "compare_friend_cards"] };
+  if (includesAny(text, ["friend", "priya", "family card", "shared", "दोस्त", "प्रिया", "dost"])) {
+    return { ...INTENT_PLANS.friend_compare };
   }
-  if (includesAny(text, ["reward point", "points balance", "how many points", "redeem"])) {
-    return { intent: "rewards", category: "rewards", missing: [], tools: ["get_user_wallet", "get_reward_balance", "calculate_reward_value"] };
+  if (includesAny(text, ["reward point", "points balance", "how many points", "redeem", "रिवॉर्ड", "पॉइंट", "reward points", "kitne points"])) {
+    return { ...INTENT_PLANS.rewards };
   }
-  if (includesAny(text, ["benefit", "lounge", "what does", "annual fee"])) {
-    return { intent: "benefits", category: "cards", missing: ["card_name"], tools: ["get_user_wallet", "get_card_details", "get_card_benefits"] };
+  if (includesAny(text, ["benefit", "lounge", "what does", "annual fee", "फ़ायदे", "फायदे", "लाउंज", "annual fee"])) {
+    return { ...INTENT_PLANS.benefits };
   }
-  if (includesAny(text, ["hotel", "stay", "resort", "room"])) {
-    return { intent: "hotel", category: "travel", missing: ["city"], tools: ["get_user_wallet", "search_travel", "calculate_best_payment"] };
+  if (includesAny(text, ["hotel", "stay", "resort", "होटल", "ठहर"])) {
+    return { ...INTENT_PLANS.hotel };
   }
-  if (includesAny(text, ["flight", "goa", "fly", "airport to", "delhi to"])) {
-    return { intent: "flight", category: "travel", missing: ["route"], tools: ["get_user_wallet", "search_travel", "calculate_best_payment"] };
+  if (includesAny(text, ["flight", "fly", "airport to", "delhi to", "फ्लाइट", "उड़ान", "हवाई"])) {
+    return { ...INTENT_PLANS.flight };
   }
-  if (includesAny(text, ["cab", "uber", "ola", "ride", "taxi"])) {
-    return { intent: "cab", category: "mobility", missing: [], tools: ["get_user_wallet", "search_cabs", "calculate_best_payment"] };
+  if (includesAny(text, ["cab", "uber", "ola", "ride", "taxi", "कैब", "टैक्सी"])) {
+    return { ...INTENT_PLANS.cab };
   }
-  if (includesAny(text, ["dinner", "food", "swiggy", "zomato", "eat"])) {
-    return { intent: "food", category: "food", missing: [], tools: ["get_user_wallet", "search_offers", "compare_cards"] };
+  if (includesAny(text, ["dinner", "food", "swiggy", "zomato", "eat", "खाना", "खाने", "डिनर", "khana"])) {
+    return { ...INTENT_PLANS.food };
   }
-  if (includesAny(text, ["offer", "discount", "cashback", "deal"])) {
-    return { intent: "offers", category: "offers", missing: [], tools: ["get_user_wallet", "search_offers", "check_offer_eligibility"] };
+  if (includesAny(text, ["offer", "discount", "cashback", "deal", "ऑफ़र", "ऑफर", "छूट", "कैशबैक"])) {
+    return { ...INTENT_PLANS.offers };
   }
-  if (includesAny(text, ["laptop", "buy", "which card", "pay", "macbook", "shop"])) {
+  if (includesAny(text, ["laptop", "buy", "which card", "macbook", "shop", "लैपटॉप", "खरीद", "कौन सा कार्ड", "best card", "kaunsa card"])) {
     return {
-      intent: "purchase",
-      category: includesAny(text, ["laptop", "macbook"]) ? "laptop" : "shopping",
-      missing: [],
-      tools: ["get_user_wallet", "get_card_benefits", "search_offers", "check_offer_eligibility", "compare_cards", "calculate_best_payment"],
+      ...INTENT_PLANS.purchase,
+      category: includesAny(text, ["laptop", "macbook", "लैपटॉप"]) ? "laptop" : "shopping",
     };
+  }
+  if (includesAny(text, ["goa", "गोवा"]) && includesAny(text, ["flight", "फ्लाइट", "delhi", "दिल्ली"])) {
+    return { ...INTENT_PLANS.flight };
+  }
+  if (hinted) {
+    if (hinted.intent === "purchase") {
+      return { ...hinted, category: "laptop" };
+    }
+    return { ...hinted };
   }
   return {
     intent: "discover",
@@ -73,12 +102,17 @@ export function classifyIntent(utterance = "") {
 }
 
 function missingFor(plan, payload) {
-  const missing = [];
-  if (plan.intent === "benefits" && !payload.card_name && !payload.card_id) missing.push("card_name");
-  if (plan.intent === "hotel" && !payload.city && !payload.merchant) missing.push("city");
-  if (plan.intent === "flight" && !payload.route && !payload.merchant) missing.push("route");
-  if (plan.intent === "purchase" && !payload.amount && plan.category !== "laptop") missing.push("amount");
-  return missing;
+  const missing = new Set(plan.missing || []);
+  if (plan.intent === "discover") missing.add("what they want to buy or book");
+  if (plan.intent === "benefits" && !payload.card_name && !payload.card_id) missing.add("card_name");
+  if (plan.intent === "hotel" && !payload.city && !payload.merchant) missing.add("city");
+  if (plan.intent === "flight" && !payload.route && !payload.merchant) missing.add("route");
+  if (plan.intent === "purchase" && !payload.amount && plan.category !== "laptop") missing.add("amount");
+  if (payload.card_name || payload.card_id) missing.delete("card_name");
+  if (payload.city || payload.merchant) missing.delete("city");
+  if (payload.route || payload.merchant) missing.delete("route");
+  if (payload.amount || plan.category === "laptop") missing.delete("amount");
+  return [...missing];
 }
 
 function rankInventory(items, userId, objective) {
@@ -169,10 +203,20 @@ export function compareFriendCards({ user_id, category, amount, merchant } = {})
   return result;
 }
 
+function inferTravelDetails(payload, utterance) {
+  const text = String(utterance || "").toLowerCase();
+  const next = { ...payload };
+  if (!next.city && includesAny(text, ["goa", "गोवा"])) next.city = "Goa";
+  if (!next.route && includesAny(text, ["delhi", "दिल्ली"]) && includesAny(text, ["goa", "गोवा"])) next.route = "Delhi to Goa";
+  if (!next.route && includesAny(text, ["delhi to goa", "दिल्ली से गोवा"])) next.route = "Delhi to Goa";
+  return next;
+}
+
 export function planConversation(payload = {}) {
   const utterance = payload.utterance || payload.query || payload.text || "";
-  const plan = classifyIntent(utterance);
-  const missing = missingFor(plan, payload);
+  const resolved = inferTravelDetails(payload, utterance);
+  const plan = classifyIntent(utterance, resolved.intent || resolved.kind);
+  const missing = missingFor(plan, resolved);
   const result = {
     utterance,
     ...plan,
@@ -216,7 +260,9 @@ export function requestApproval(payload = {}) {
 
 export function runDiscovery(payload = {}) {
   const userId = payload.user_id || DEFAULT_USER_ID;
-  const plan = planConversation({ ...payload, user_id: userId });
+  const utterance = payload.utterance || payload.query || payload.text || "";
+  payload = inferTravelDetails({ ...payload, user_id: userId }, utterance);
+  const plan = planConversation(payload);
   const steps = [];
   const wallet = getUserWallet({ user_id: userId });
   steps.push({ tool: "get_user_wallet", ok: true });

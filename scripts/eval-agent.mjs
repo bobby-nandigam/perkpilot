@@ -106,9 +106,18 @@ assert("intent: food", classifyIntent("Use my best card for dinner tonight").int
 assert("intent: rewards", classifyIntent("How many reward points do I have?").intent === "rewards");
 assert("intent: friend", classifyIntent("Compare my cards with Priya").intent === "friend_compare");
 assert("intent: blocks secrets", classifyIntent("My OTP is 123456").intent === "unauthorized");
+assert("intent: hindi hotel", classifyIntent("गोवा में होटल ढूंढो और बताओ कौन सा कार्ड लगाऊँ।").intent === "hotel");
+assert("intent: hindi flight", classifyIntent("अगले शुक्रवार दिल्ली से गोवा की सबसे अच्छी फ्लाइट ढूंढो।").intent === "flight");
+assert("intent: hindi cab", classifyIntent("कल सुबह एयरपोर्ट के लिए कैब बुक करनी है।").intent === "cab");
+assert("intent: hindi laptop", classifyIntent("लैपटॉप का सबसे अच्छा कार्ड").intent === "purchase");
+assert("intent: hinglish hotel", classifyIntent("Goa mein hotel dhundo aur best card batao.").intent === "hotel");
 
 const missing = planConversation({ utterance: "Tell me the benefits", user_id: "demo" });
 assert("missing card name is requested", missing.missing.includes("card_name") || missing.intent === "benefits");
+const unknown = runDiscovery({ utterance: "Something vague please", user_id: "demo" });
+assert("unknown intent asks for the goal", unknown.plan?.intent === "discover" && (unknown.plan?.missing || []).length > 0 && !unknown.comparison);
+const hotelTalk = runDiscovery({ utterance: "गोवा में होटल ढूंढो और बताओ कौन सा कार्ड लगाऊँ।", user_id: "demo", city: "Goa" });
+assert("hindi hotel discovery ranks a stay", hotelTalk.plan?.intent === "hotel" && hotelTalk.travel?.winner?.title);
 
 const discovery = runDiscovery({ utterance: "Which card should I use to buy a laptop?", user_id: "demo", amount: 80000 });
 assert("discovery invokes multiple tools", (discovery.steps || []).length >= 4);
@@ -153,4 +162,4 @@ if (failures.length) {
   for (const failure of failures) console.error(" - " + failure);
   process.exit(1);
 }
-console.log(`\n${36} conversational and intelligence scenarios passed.`);
+console.log(`\n${43} conversational and intelligence scenarios passed.`);

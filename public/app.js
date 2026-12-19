@@ -1005,13 +1005,20 @@
         steps.map((x) => '<li class="done"><span class="ti"></span><code>' + esc(x.tool) + "()</code><small>Live wallet intelligence</small></li>").join("") + "</ul>";
     }
     try {
-      const discovery = await api("/api/orchestrate", { method: "POST", body: JSON.stringify({ utterance: utter, amount: S.last === "shop" ? 80000 : undefined, objective: S.objective, city: S.last === "hotel" ? "Goa" : undefined, route: S.last === "flight" ? "Delhi to Goa" : undefined }) });
+      const discovery = await api("/api/orchestrate", { method: "POST", body: JSON.stringify({ utterance: utter, intent: S.last === "shop" ? "purchase" : S.last, amount: S.last === "shop" ? 80000 : undefined, objective: S.objective, city: S.last === "hotel" ? "Goa" : undefined, route: S.last === "flight" ? "Delhi to Goa" : undefined }) });
+      S.discovery = discovery;
       S.toolLog = discovery.steps || [];
       if (discovery.comparison) S.compare = discovery.comparison;
       if (discovery.travel) S.travel = discovery.travel;
       if (discovery.cabs) S.travel = discovery.cabs;
       if (S.last === "shop" && !S.compare) {
         S.compare = await api("/api/compare", { method: "POST", body: JSON.stringify({ category: "laptop", amount: 80000, objective: S.objective }) });
+      }
+      if ((S.last === "hotel" || S.last === "flight") && !S.travel) {
+        S.travel = await api("/api/travel", { method: "POST", body: JSON.stringify({ kind: S.last, city: "Goa", route: "Delhi to Goa", objective: S.objective }) });
+      }
+      if (S.last === "cab" && !S.travel) {
+        S.travel = await api("/api/cabs", { method: "POST", body: JSON.stringify({ objective: S.objective }) });
       }
       if (tools && S.toolLog.length) {
         tools.innerHTML = '<p class="eyebrow">' + L[S.lang].working + "</p><ul>" +
@@ -1042,7 +1049,9 @@
   }
 
   function spokenLine() {
+    if (S.discovery?.plan?.missing?.length) return S.discovery.spoken || S.discovery.plan.ask;
     if (S.last === "shop") return S.compare?.spoken_recommendation || "Add a card so I can compare your wallet.";
+    if (S.travel?.spoken_recommendation) return S.travel.spoken_recommendation + " Shall I book it?";
     const r = demoResult(S.last);
     return r.best.o.name + " comes to " + inr(r.best.e) + " with your card offer. Shall I book it?";
   }
