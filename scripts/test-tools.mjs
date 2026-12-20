@@ -33,6 +33,41 @@ if (identified.last4 !== "3344") {
 if (JSON.stringify(identified).includes("4412889910203344")) {
   throw new Error("Full card number leaked from identification.");
 }
+const noisy = identifyCard({ ocr_text: "HDFC 8ANK REGALlA CREDIT CARD VlSA" });
+if (noisy.product?.card_id !== "hdfc-regalia") {
+  throw new Error("Expected noisy OCR text to identify HDFC Regalia.");
+}
+const sbi = identifyCard({ ocr_text: "STATE BANK ELITE" });
+if (sbi.product?.card_id !== "sbi-elite") {
+  throw new Error("Expected State Bank Elite to identify SBI Elite.");
+}
+const kotak = identifyCard({ ocr_text: "KOTAK 811" });
+if (kotak.product?.card_id !== "kotak-811-credit-card") {
+  throw new Error("Expected Kotak 811 to identify the 811 credit card.");
+}
+if (kotak.needs_choice) {
+  throw new Error("Kotak 811 should not ask for a debit-card variant.");
+}
+const flipkart = identifyCard({ ocr_text: "AXIS BANK FLIPKART CREDIT CARD" });
+if (flipkart.product?.card_id !== "axis-flipkart" || flipkart.needs_choice) {
+  throw new Error("Expected Axis Flipkart OCR to resolve the canonical Flipkart card.");
+}
+const amazon = identifyCard({ ocr_text: "ICICI BANK AMAZON PAY CREDIT CARD VISA" });
+if (amazon.product?.card_id !== "icici-amazon-pay" || amazon.needs_choice) {
+  throw new Error("Expected Amazon Pay OCR to resolve the canonical ICICI card.");
+}
+const amex = identifyCard({ ocr_text: "AMEX PLATINUM" });
+if (amex.bank_id !== "amex" || amex.product?.bank_id !== "amex" || !amex.needs_choice) {
+  throw new Error("Amex Platinum should stay on American Express and ask for the variant.");
+}
+const onecard = identifyCard({ ocr_text: "ONECARD" });
+if (!onecard.matched || !String(onecard.product?.card_id || "").includes("onecard") || !onecard.needs_choice) {
+  throw new Error("OneCard OCR should match a OneCard variant and ask which bank issued it.");
+}
+const bankOnly = identifyCard({ ocr_text: "HDFC BANK" });
+if (!bankOnly.needs_choice || bankOnly.product) {
+  throw new Error("Bank-only OCR should ask the user to pick a variant.");
+}
 
 const user = upsertUserFromPhone("9888877776");
 const before = getWalletView(user.user_id).cards.length;

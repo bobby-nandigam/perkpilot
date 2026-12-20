@@ -8,3 +8,4 @@ data/media/
 data/calls.json
 *.log
 .DS_Store
+.vercel

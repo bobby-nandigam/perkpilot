@@ -86,6 +86,9 @@
     catalogue: [],
     live: null,
     pending: null,
+    scanHint: "",
+    scanBusy: false,
+    searchBank: "",
     booking: null,
     phone: store.get("phone", ""),
     otp: "",
@@ -434,7 +437,8 @@
 
   V.offers = function () {
     const cats = [["all", "All"], ["travel", "Travel"], ["shopping", "Shopping"], ["food", "Food"], ["mobility", "Rides"], ["bills", "Bills"], ["experiences", "Experiences"]];
-    return head("Offers", { sub: "Matched to the cards you own" + (S.live?.synced_at ? " · live catalogue" : "") }) +
+    return head("Offers", { sub: offerFreshness() }) +
+      '<div class="live-bar"><span class="live"><i></i>' + esc(offerFreshness()) + '</span><button class="btn sm ghost" data-act="refreshOffers">Refresh live</button></div>' +
       '<div class="search"><span>' + ic("search") + '</span><input id="oq" type="search" placeholder="Search merchants or offers" value="' + esc(S.offerQ) + '" aria-label="Search offers"></div>' +
       '<div class="chips scroll" role="tablist">' + cats.map((c) =>
         '<button class="chip" role="tab" aria-selected="' + (S.offerCat === c[0]) + '" data-act="offerCat" data-arg="' + c[0] + '">' + c[1] + "</button>"
@@ -447,7 +451,8 @@
       return '<article class="ocard"><div class="o-h">' + (o.logo ? logoImg(o.logo, o.merchant, "logo-img lg") : '<span class="mono-l">' + esc(o.mono) + "</span>") + "<div><h3>" + esc(o.merchant) + "</h3><p>" + esc(o.text) + "</p></div>" +
         '<button class="icon-btn ' + (o.saved ? "on" : "") + '" data-act="save" data-arg="' + esc(o.id) + '" aria-pressed="' + o.saved + '" aria-label="' + (o.saved ? "Remove from saved" : "Save offer") + '">' + ic("bookmark") + "</button></div>" +
         '<div class="o-f">' + (card ? cardMini(card) : '<span class="pill">' + esc(o.card_name) + "</span>") + '<span class="exp ' + (o.urgent ? "urg" : "") + '">' + esc(o.ends) + "</span></div>" +
-        '<div class="o-meta"><span class="pill ' + (o.eligible ? "save" : "") + '">' + (o.verified ? "Verified" : "Unverified") + "</span><span class=\"pill\">" + (o.eligible ? "Eligible" : "Check rules") + "</span></div>" +
+        (o.live_snippet ? '<p class="live-note">' + esc(o.live_snippet) + "</p>" : "") +
+        '<div class="o-meta"><span class="pill ' + (o.eligible ? "save" : "") + '">' + (o.verified ? "Verified" : "Unverified") + "</span><span class=\"pill\">" + (o.eligible ? "Eligible" : "Check rules") + "</span>" + (o.checked_at ? '<span class="pill">Live ' + esc(relativeTime(o.checked_at)) + "</span>" : "") + "</div>" +
         '<button class="btn sm ghost block" data-act="offerOpen" data-arg="' + esc(o.id) + '">See eligibility</button>' +
         '<button class="btn sm ghost block" data-act="talkTo" data-arg="' + (o.cat === "travel" ? "flight" : o.cat === "food" ? "food" : "shop") + '">' + ic("mic") + "Use this with Perky</button></article>";
     }).join("") + "</div>";
@@ -634,9 +639,9 @@
   V.scan = function () {
     return '<div class="flow-wrap"><button class="icon-btn back" data-go="add" aria-label="Back">' + ic("left") + "</button>" +
       '<div class="f-body"><p class="eyebrow">Scan</p><h1 class="big">Align the card.</h1><p class="lede">We read the bank and product name, then forget the picture.</p>' +
-      '<div class="viewfinder"><video id="camera" playsinline autoplay muted></video><div class="frame"></div></div>' +
+      '<div class="viewfinder"><video id="camera" playsinline autoplay muted></video><div class="frame"></div><div class="scan-hud" id="scan-status">' + esc(S.scanHint || "Hold the card steady. Recognition starts automatically.") + "</div></div>" +
       '<p class="err">' + esc(S.error) + "</p></div>" +
-      '<div class="f-foot"><button class="btn primary lg" data-act="capture">Capture and identify</button></div></div>';
+      '<div class="f-foot"><button class="btn primary lg" data-act="capture">Capture now</button></div></div>';
   };
 
   V.upload = function () {
@@ -653,7 +658,7 @@
       '<div class="f-body"><p class="eyebrow">Catalogue</p><h1 class="big">Find the card.</h1>' +
       '<p class="lede">' + (S.live?.cards ? S.live.cards + " Indian cards across " + (S.live.banks || S.banks.length) + " banks." : "Search by product name, then confirm the exact variant.") + "</p>" +
       '<div class="stack"><input id="card-query" placeholder="Regalia, Amazon Pay, debit...">' +
-      '<div class="filters"><select id="bank-filter"><option value="">All banks</option>' + banks + '</select>' +
+      '<div class="filters"><select id="bank-filter"><option value="">All banks</option>' + (S.banks || []).map((bank) => '<option value="' + esc(bank.bank_id) + '"' + (S.searchBank === bank.bank_id ? " selected" : "") + ">" + esc(bank.name) + "</option>").join("") + "</select>" +
       '<select id="type-filter"><option value="">Credit and debit</option><option value="credit">Credit</option><option value="debit">Debit</option></select></div>' +
       '<div id="catalogue-results" class="stack"></div></div></div></div>';
   };
@@ -663,11 +668,13 @@
     if (!pending?.product) return V.add();
     const product = pending.product;
     return '<div class="flow-wrap"><button class="icon-btn back" data-go="search" aria-label="Back">' + ic("left") + "</button>" +
-      '<div class="f-body"><p class="eyebrow">Confirm</p><h1 class="big">Is this your card?</h1><p class="lede">Identification is separate from ownership. You can simulate verification after it is added.</p>' +
+      '<div class="f-body"><p class="eyebrow">Confirm</p><h1 class="big">Is this your card?</h1><p class="lede">' + (pending.needs_choice ? "Pick the exact variant. Identification is separate from ownership." : "Identification is separate from ownership. You can simulate verification after it is added.") + "</p>" +
       cc({ product, last4: pending.last4, active: true }) +
+      '<p class="muted">' + (pending.confidence ? "Match confidence " + Math.round(pending.confidence * 100) + "%" : "Chosen from the catalogue") + (pending.redacted_text ? " · " + esc(pending.redacted_text).slice(0, 90) : "") + "</p>" +
       '<div class="stack"><label class="lbl">Last 4 digits, optional<input id="last4" inputmode="numeric" maxlength="4" value="' + esc(pending.last4 || "") + '" placeholder="4412"></label>' +
       '<label class="lbl">Nickname, optional<input id="nickname" placeholder="Travel card"></label>' +
       (product.benefits || []).map((benefit) => '<div class="benefit"><p>' + esc(benefit) + "</p></div>").join("") +
+      ((pending.alternatives || []).length ? '<p class="muted">Other likely matches</p>' : "") +
       (pending.alternatives || []).map((card) => '<button class="choice" data-act="choose" data-arg="' + esc(card.card_id) + '"><b>' + esc(card.name) + "</b><small>" + esc(card.bank) + "</small></button>").join("") +
       '<p class="err">' + esc(S.error) + "</p></div></div>" +
       '<div class="f-foot"><button class="btn primary lg" data-act="confirmCard">Add to wallet</button></div></div>';
@@ -694,7 +701,12 @@
     if (!S.user) return;
     try {
       if (r === "home") S.home = await api("/api/home");
-      if (r === "offers") S.offers = (await api("/api/offers?" + new URLSearchParams({ q: S.offerQ, cat: S.offerCat }))).offers || [];
+      if (r === "offers") {
+        S.offers = (await api("/api/offers?" + new URLSearchParams({ q: S.offerQ, cat: S.offerCat }))).offers || [];
+        const live = await api("/api/catalogue/live").catch(() => S.live);
+        if (live) S.live = live;
+        if (isStale(S.live?.synced_at)) refreshLiveCatalogue(false);
+      }
       if (r === "activity") S.activity = await api("/api/activity");
       if (r === "alerts") S.alerts = (await api("/api/alerts")).alerts || [];
       if (r === "insights") S.insights = await api("/api/insights");
@@ -1122,6 +1134,8 @@
   }
 
   function stopCamera() {
+    S.scanLoop = false;
+    S.scanBusy = false;
     S.stream?.getTracks().forEach((track) => track.stop());
     S.stream = null;
   }
@@ -1132,10 +1146,20 @@
     try {
       S.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
       video.srcObject = S.stream;
+      await video.play().catch(() => {});
+      S.scanLoop = true;
+      S.scanHint = "Loading the on-device reader…";
+      setScanStatus(S.scanHint);
+      ensureOcrWorker().then(() => liveScan()).catch((error) => setScanStatus(error.message));
     } catch {
       S.error = "Camera permission is needed to scan. You can upload a photo or search instead.";
       toast(S.error);
     }
+  }
+  function setScanStatus(text) {
+    S.scanHint = text;
+    const hud = $("#scan-status");
+    if (hud) hud.textContent = text;
   }
   async function loadTesseract() {
     if (window.Tesseract) return window.Tesseract;
@@ -1147,6 +1171,76 @@
       document.head.appendChild(script);
     });
     return window.Tesseract;
+  }
+  async function ensureOcrWorker() {
+    if (S.ocrWorker) return S.ocrWorker;
+    const Tesseract = await loadTesseract();
+    S.ocrWorker = await Tesseract.createWorker("eng");
+    await S.ocrWorker.setParameters({
+      tessedit_pageseg_mode: "6",
+      tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789•* /-.",
+    });
+    return S.ocrWorker;
+  }
+  function cardCanvas(source) {
+    const canvas = document.createElement("canvas");
+    const width = source.videoWidth || source.naturalWidth || source.width || 1280;
+    const height = source.videoHeight || source.naturalHeight || source.height || 720;
+    const sx = width * 0.1;
+    const sy = height * 0.18;
+    const sw = width * 0.8;
+    const sh = height * 0.64;
+    canvas.width = 900;
+    canvas.height = Math.round(900 * (sh / sw));
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(source, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < image.data.length; i += 4) {
+      const gray = image.data[i] * 0.3 + image.data[i + 1] * 0.59 + image.data[i + 2] * 0.11;
+      const boosted = Math.max(0, Math.min(255, (gray - 128) * 1.35 + 128));
+      image.data[i] = image.data[i + 1] = image.data[i + 2] = boosted;
+    }
+    ctx.putImageData(image, 0, 0);
+    return canvas;
+  }
+  async function liveScan() {
+    if (!S.scanLoop || S.route !== "scan") return;
+    const video = $("#camera");
+    if (!video || !video.videoWidth || S.scanBusy) {
+      setTimeout(liveScan, 700);
+      return;
+    }
+    S.scanBusy = true;
+    try {
+      if (!S.scanHint || /Loading|Hold the card|Reading the card/.test(S.scanHint)) setScanStatus("Reading the card…");
+      const text = await ocrImage(cardCanvas(video));
+      if (!S.scanLoop || S.route !== "scan") return;
+      if (!String(text || "").trim()) {
+        setScanStatus("No card text yet. Fill the frame and hold still.");
+      } else {
+        const redacted = redactClientText(text);
+        const result = await api("/api/cards/identify", { method: "POST", body: JSON.stringify({ ocr_text: redacted, query: redacted }) });
+        if (result.product && result.confidence >= 0.72 && !result.needs_choice) {
+          S.scanHits = S.scanHits?.id === result.product.card_id ? S.scanHits.count + 1 : { id: result.product.card_id, count: 1 };
+          setScanStatus(result.product.name + " · " + Math.round(result.confidence * 100) + "%");
+          if (S.scanHits.count >= 2) {
+            S.pending = { ...result, source: "scan" };
+            S.scanLoop = false;
+            stopCamera();
+            go("confirm");
+            return;
+          }
+        } else if (result.matched) {
+          setScanStatus((result.bank || "Card") + " detected. Keep holding or capture to choose the variant.");
+        } else {
+          setScanStatus("Still reading. Align the bank and card name in the frame.");
+        }
+      }
+    } catch (error) {
+      setScanStatus(error.message || "Could not read this frame.");
+    }
+    S.scanBusy = false;
+    if (S.scanLoop && S.route === "scan") setTimeout(liveScan, 500);
   }
   function redactClientText(text) {
     return String(text || "").replace(/\b(?:\d[ -]*?){13,19}\b/g, (match) => {
@@ -1160,20 +1254,73 @@
     if (!result.matched) {
       toast("Could not identify that card. Search the catalogue instead.");
       go("search");
-      return;
+      return result;
+    }
+    if (!result.product && result.bank_id) {
+      S.searchBank = result.bank_id;
+      toast("Bank recognised. Choose the exact card.");
+      go("search");
+      return result;
     }
     S.pending = { ...result, source };
     S.error = "";
     go("confirm");
+    return result;
+  }
+  async function readCardText(image, preferCrop) {
+    const cropped = preferCrop ? await ocrImage(cardCanvas(image)) : "";
+    if (preferCrop && String(cropped || "").trim().length >= 8) return cropped;
+    const full = await ocrImage(image);
+    return [cropped, full].filter((part) => String(part || "").trim()).join("\n");
   }
   async function ocrImage(image) {
-    const Tesseract = await loadTesseract();
-    const { data } = await Tesseract.recognize(image, "eng");
+    const worker = await ensureOcrWorker();
+    const { data } = await worker.recognize(image);
     return data?.text || "";
+  }
+  function relativeTime(value) {
+    const stamp = Date.parse(value || "");
+    if (Number.isNaN(stamp)) return "just now";
+    const minutes = Math.max(0, Math.round((Date.now() - stamp) / 60000));
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return minutes + " min ago";
+    const hours = Math.round(minutes / 60);
+    return hours + " hr ago";
+  }
+  function isStale(value) {
+    const stamp = Date.parse(value || "");
+    return Number.isNaN(stamp) || Date.now() - stamp > 15 * 60 * 1000;
+  }
+  function offerFreshness() {
+    const matched = (S.user?.cards || []).filter((card) => card.active !== false).length;
+    return "Matched to " + matched + " card" + (matched === 1 ? "" : "s") + (S.live?.synced_at ? " · live " + relativeTime(S.live.synced_at) : "");
+  }
+  async function refreshLiveCatalogue(showToast) {
+    if (S.refreshingLive) return;
+    S.refreshingLive = true;
+    if (showToast) toast("Refreshing live offers…");
+    try {
+      const result = await api("/api/catalogue/refresh", { method: "POST", body: "{}" });
+      S.live = result.live || S.live;
+      if (S.user) S.offers = (await api("/api/offers?" + new URLSearchParams({ q: S.offerQ, cat: S.offerCat }))).offers || [];
+      if (S.user && S.route === "home") S.home = await api("/api/home").catch(() => S.home);
+      if (S.route === "offers" || S.route === "home") render();
+      if (showToast) toast("Live offers updated");
+    } catch (error) {
+      if (showToast) toast(error.message);
+    }
+    S.refreshingLive = false;
+  }
+  async function refreshWalletViews() {
+    if (!S.user) return;
+    S.user = await api("/api/me");
+    if (S.route === "home") S.home = await api("/api/home");
+    if (S.route === "offers" || S.offers) S.offers = (await api("/api/offers?" + new URLSearchParams({ q: S.offerQ, cat: S.offerCat }))).offers || [];
+    if (["home", "wallet", "offers"].includes(S.route)) render();
   }
   async function refreshCatalogue() {
     const query = $("#card-query")?.value || "";
-    const bank_id = $("#bank-filter")?.value || "";
+    const bank_id = $("#bank-filter")?.value || S.searchBank || "";
     const type = $("#type-filter")?.value || "";
     const result = await api("/api/catalogue/cards?" + new URLSearchParams({ q: query, bank_id, type }));
     S.catalogue = result.cards || [];
@@ -1197,7 +1344,9 @@
       preview.src = url;
       preview.classList.remove("hidden");
       try {
-        const text = await ocrImage(url);
+        toast("Reading the card…");
+        await preview.decode?.().catch(() => {});
+        const text = await readCardText(preview, true);
         URL.revokeObjectURL(url);
         preview.removeAttribute("src");
         await identifyFromText(text, "upload");
@@ -1278,6 +1427,7 @@
       if (list) list.innerHTML = offerList(S.offers);
     },
     offerCat(c) { S.offerCat = c; go("offers"); },
+    refreshOffers() { refreshLiveCatalogue(true); },
     async offerOpen(id) {
       const offer = (S.offers || []).find((item) => item.id === id);
       if (!offer) return;
@@ -1290,6 +1440,7 @@
       openSheet("<h2 class=\"sh-t\">" + esc(offer.merchant) + "</h2><p class=\"muted\">" + esc(offer.card_name) + " · " + esc(offer.ends) + "</p>" +
         '<div class="o-meta"><span class="pill ' + (offer.verified ? "save" : "") + '">' + (offer.verified ? "Verified source" : "Unverified") + "</span><span class=\"pill " + (eligibility.eligible ? "save" : "") + '">' + (eligibility.eligible ? "Eligible" : "Not eligible") + "</span></div>" +
         "<p>" + esc(offer.text) + "</p>" +
+        (offer.live_snippet ? '<p class="live-note">Live source: ' + esc(offer.live_snippet) + "</p>" : "") +
         '<div class="rows"><div><span>Min spend</span><b>' + inr(offer.min_transaction_inr || 0) + "</b></div><div><span>Cap</span><b>" + (offer.max_discount_inr ? inr(offer.max_discount_inr) : "None") + "</b></div><div><span>Confidence</span><b>" + Math.round((offer.source_confidence || 0) * 100) + "%</b></div></div>" +
         ((eligibility.reasons || []).length ? '<ul class="ben">' + eligibility.reasons.map((reason) => "<li>" + ic("help") + "<div><b>" + esc(reason) + "</b></div></li>").join("") + "</ul>" : '<p class="muted">This card, merchant and wallet pass the current eligibility checks.</p>') +
         '<p class="fine left">Last verified ' + esc((offer.last_verified || "").slice(0, 10) || "today") + ". Confirm the offer at checkout.</p>" +
@@ -1453,19 +1604,16 @@
     sample(text) { identifyFromText(text, "scan"); },
     async capture() {
       const video = $("#camera");
-      const canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth || 1280;
-      canvas.height = video.videoHeight || 720;
-      canvas.getContext("2d").drawImage(video, 0, 0);
       try {
         toast("Reading the card…");
-        const text = await ocrImage(canvas);
-        canvas.width = 0;
-        canvas.height = 0;
+        S.scanLoop = false;
+        const text = await readCardText(video, true);
         stopCamera();
-        await identifyFromText(text, "scan");
+        const result = await identifyFromText(text, "scan");
+        if (!result?.matched && S.route === "scan") startCamera();
       } catch (error) {
         toast(error.message);
+        if (S.route === "scan") startCamera();
       }
     },
     choose(id) { chooseProduct(id, S.pending?.source || "manual"); },
@@ -1482,8 +1630,11 @@
         });
         S.user = result.wallet;
         S.pending = null;
+        S.searchBank = "";
+        S.offers = (await api("/api/offers")).offers || [];
+        S.home = await api("/api/home").catch(() => S.home);
         go(S.user.setup_done ? "wallet" : "setup");
-        toast("Card added to your wallet");
+        toast("Card added. Offers and Perky now use this wallet.");
       } catch (error) {
         toast(error.message);
       }
@@ -1548,11 +1699,14 @@
     const t = e.target;
     if (t.id === "oq") {
       S.offerQ = t.value;
-      api("/api/offers?" + new URLSearchParams({ q: S.offerQ, cat: S.offerCat })).then((body) => {
-        S.offers = body.offers || [];
-        const list = $("#offer-list");
-        if (list) list.innerHTML = offerList(S.offers);
-      }).catch(() => {});
+      clearTimeout(S.offerSearchTimer);
+      S.offerSearchTimer = setTimeout(() => {
+        api("/api/offers?" + new URLSearchParams({ q: S.offerQ, cat: S.offerCat })).then((body) => {
+          S.offers = body.offers || [];
+          const list = $("#offer-list");
+          if (list) list.innerHTML = offerList(S.offers);
+        }).catch(() => {});
+      }, 120);
     }
     if (t.id === "speed") { S.prefs.speed = +t.value; $("#speedv").textContent = (+t.value).toFixed(1) + "x"; persistPrefs(); }
     if (t.id === "phone") {
@@ -1562,7 +1716,10 @@
       const err = $("#phone-err");
       if (err) err.textContent = "";
     }
-    if (["card-query", "bank-filter", "type-filter"].includes(t.id)) refreshCatalogue();
+    if (["card-query", "bank-filter", "type-filter"].includes(t.id)) {
+      clearTimeout(S.cardSearchTimer);
+      S.cardSearchTimer = setTimeout(() => refreshCatalogue().catch(() => {}), 80);
+    }
   });
   document.addEventListener("change", (e) => {
     const t = e.target;
@@ -1606,6 +1763,7 @@
     } else render();
   }
 
+  function connectEvents() {
   const events = new EventSource("/api/events");
   events.onmessage = (message) => {
     const event = JSON.parse(message.data);
@@ -1655,10 +1813,20 @@
     }
     if (event.type === "add_card_prompt") toast("Perky asked you to add the card in the app.");
     if (event.type === "wallet_updated" && S.user) {
-      api("/api/me").then((user) => {
-        S.user = user;
-        if (["home", "wallet"].includes(S.route)) render();
-      }).catch(() => {});
+      refreshWalletViews().catch(() => {});
+    }
+    if (event.type === "catalogue_updated") {
+      S.live = { ...(S.live || {}), ...(event.payload || {}) };
+      if (S.user && (S.route === "offers" || S.route === "home")) {
+        Promise.all([
+          S.route === "home" ? api("/api/home") : Promise.resolve(S.home),
+          api("/api/offers?" + new URLSearchParams({ q: S.offerQ, cat: S.offerCat })),
+        ]).then(([home, offers]) => {
+          if (home) S.home = home;
+          S.offers = offers.offers || [];
+          render();
+        }).catch(() => {});
+      }
     }
     if (event.type === "webhook" && S.user && ["completed", "stopped"].includes(String(event.payload?.status || "").toLowerCase())) {
       api("/api/activity").then((activity) => {
@@ -1667,6 +1835,12 @@
       }).catch(() => {});
     }
   };
+  events.onerror = () => {
+    events.close();
+    setTimeout(connectEvents, 1500);
+  };
+  }
+  connectEvents();
 
   boot().catch((error) => {
     view.innerHTML = '<section class="empty"><p class="err">' + esc(error.message) + "</p></section>";

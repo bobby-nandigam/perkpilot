@@ -228,7 +228,7 @@ app.get("/api/catalogue/live", (_req, res) => {
 
 app.post("/api/catalogue/refresh", async (_req, res) => {
   try {
-    const live = await refreshLiveCatalog();
+    const live = await refreshLiveCatalog({ prefetch: !isVercel });
     res.json({ ok: true, live: liveStatus(), synced_at: live.synced_at });
   } catch (error) {
     sendError(res, error, 500);
@@ -516,7 +516,18 @@ async function mintVoiceSession(req, res) {
     });
   }
   emit("voice_session", state.last_session);
+  if (!response.ok) {
+    return res.status(response.status).json({ error: bolnaError(body, "Could not start a Bolna web call.") });
+  }
   return res.status(response.status).json(body);
+}
+
+function bolnaError(body, fallback) {
+  const detail = body?.error || body?.detail || body?.message || "";
+  if (/invalid access token|api key has expired|expired/i.test(String(detail))) {
+    return "Bolna API key is invalid or expired. Update BOLNA_API_KEY and retry.";
+  }
+  return detail || fallback;
 }
 
 app.post("/voice/session", mintVoiceSession);
@@ -627,6 +638,9 @@ app.post("/api/outbound-call", async (req, res) => {
     });
   }
   emit("outbound_call", { status: response.status, body, recipient });
+  if (!response.ok) {
+    return res.status(response.status).json({ error: bolnaError(body, "Could not start an outbound call.") });
+  }
   res.status(response.status).json(body);
 });
 

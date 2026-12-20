@@ -152,31 +152,78 @@ export function publicProduct(card) {
   };
 }
 
+function tokenHit(haystack, part) {
+  const tokens = haystack.split(" ").filter(Boolean);
+  if (part.length <= 3) return tokens.includes(part);
+  return tokens.some((token) => token === part || token.includes(part)) || haystack.includes(part);
+}
+
+function searchScore(card, needle, parts) {
+  const name = normalize(card.name);
+  const haystack = normalize([card.name, card.bank, card.network, card.type, ...(card.aliases || [])].join(" "));
+  if (parts.length && !parts.every((part) => tokenHit(haystack, part))) return null;
+  const offerBoost = (catalog.offers || []).some((offer) => offer.card_id === card.card_id) ? 12 : 0;
+  const canonicalBoost = card.card_id.split("-").length <= 3 ? 6 : 0;
+  const score = !needle
+    ? offerBoost + canonicalBoost
+    : (name === needle ? 40 : 0)
+      + (name.startsWith(needle) ? 20 : 0)
+      + (name.includes(needle) ? 10 : 0)
+      + parts.filter((part) => name.includes(part)).length
+      + offerBoost
+      + canonicalBoost
+      - Math.max(0, name.split(" ").length - 3);
+  return score;
+}
+
 export function searchProducts({ q = "", bank_id = "", type = "" } = {}) {
-  const needle = normalize(q);
+  const needle = normalize(q).replace(/\bone card\b/g, "onecard");
+  const parts = needle.split(" ").filter(Boolean);
   return Object.values(catalog.cards)
-    .filter((card) => {
-      if (bank_id && card.bank_id !== bank_id) return false;
-      if (type && card.type !== type) return false;
-      if (!needle) return true;
-      const haystack = normalize([card.name, card.bank, card.network, card.type, ...(card.aliases || [])].join(" "));
-      return needle.split(" ").every((part) => haystack.includes(part));
+    .map((card) => {
+      if (bank_id && card.bank_id !== bank_id) return null;
+      if (type && card.type !== type) return null;
+      const score = searchScore(card, needle, parts);
+      if (score == null) return null;
+      return { card, score };
     })
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .filter(Boolean)
+    .sort((a, b) => b.score - a.score || a.card.name.localeCompare(b.card.name))
     .slice(0, bank_id || needle ? 120 : 40)
-    .map(publicProduct);
+    .map((item) => publicProduct(item.card));
 }
 
 export function resolveCard(query) {
   if (!query) return null;
   const needle = normalize(query);
-  return (
-    Object.values(catalog.cards).find((card) => card.card_id === query) ||
-    Object.values(catalog.cards).find((card) =>
-      (card.aliases || []).some((alias) => needle.includes(normalize(alias)) || normalize(alias).includes(needle))
-    ) ||
-    null
-  );
+  const exact = Object.values(catalog.cards).find((card) => card.card_id === query);
+  if (exact) return exact;
+  let best = null;
+  let bestLen = 0;
+  const unique = new Map();
+  for (const card of Object.values(catalog.cards)) {
+    for (const alias of [card.name, ...(card.aliases || [])]) {
+      const token = normalize(alias);
+      if (!token || token === normalize(card.bank) || token === normalize(card.bank_id)) continue;
+      if (token.split(" ").length < 2) {
+        if (token.length >= 4) {
+          if (!unique.has(token)) unique.set(token, new Set());
+          unique.get(token).add(card);
+        }
+        continue;
+      }
+      if (needle.includes(token) && token.length > bestLen) {
+        best = card;
+        bestLen = token.length;
+      }
+    }
+  }
+  if (best) return best;
+  for (const part of needle.split(" ").filter((item) => item.length >= 4)) {
+    const cards = [...(unique.get(part) || [])];
+    if (cards.length === 1) return cards[0];
+  }
+  return null;
 }
 
 export function resolveMerchant(query) {

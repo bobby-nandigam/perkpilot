@@ -3,7 +3,7 @@
   "functions": {
     "api/index.js": {
       "includeFiles": "{data,public}/**",
-      "maxDuration": 30
+      "maxDuration": 60
     }
   },
   "rewrites": [
